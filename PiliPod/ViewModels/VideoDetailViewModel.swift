@@ -33,8 +33,8 @@ class VideoDetailViewModel {
 
     var ownerFollowerCount: Int?
     var ownerArchiveCount: Int?
-    var isOwnerFollowing = false
-    var isOwnerFollowRequesting = false
+    private(set) var creatorFollowing: [Int: Bool] = [:]
+    private(set) var pendingCreatorFollows: Set<Int> = []
     var danmakuSegmentIndex = 1
     var danmakuElements: [Bilibili_Community_Service_Dm_V1_DanmakuElem] = []
     var danmakuIsLoading = false
@@ -145,8 +145,8 @@ class VideoDetailViewModel {
         videoPagesIsLoading = false
         ownerFollowerCount = nil
         ownerArchiveCount = nil
-        isOwnerFollowing = false
-        isOwnerFollowRequesting = false
+        creatorFollowing = [:]
+        pendingCreatorFollows = []
         danmakuSegmentIndex = 1
         danmakuElements = []
         danmakuIsLoading = false
@@ -338,21 +338,6 @@ class VideoDetailViewModel {
             // 获取相关推荐（最多 40 条；失败不影响播放）
             Task {
                 await loadRelatedVideos()
-            }
-
-            // 获取 UP 主粉丝/视频数（用于详情页展示；后续主页复用）
-            Task {
-                do {
-                    let stats = try await BiliAPI.shared.fetchUserCardStats(mid: detail.owner.mid)
-                    await MainActor.run {
-                        self.ownerFollowerCount = stats.follower
-                        self.ownerArchiveCount = stats.archiveCount
-                        self.isOwnerFollowing = stats.following
-                    }
-                } catch {
-                    // 忽略错误，避免影响播放；UI 保留占位
-                    print("获取 UP 主信息失败: \(error)")
-                }
             }
 
             if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: playbackCid) ?? preferredCachedAsset {
@@ -1192,37 +1177,43 @@ class VideoDetailViewModel {
         // 收藏需要弹出收藏夹选择 UI，这里不做 toggle
     }
 
-    func toggleOwnerFollow() async throws {
-        guard !isOwnerFollowRequesting else { return }
-        guard let ownerMid = videoDetail?.owner.mid, ownerMid > 0 else { return }
-
-        isOwnerFollowRequesting = true
-        let wasFollowing = isOwnerFollowing
-        let previousFollowerCount = ownerFollowerCount
-
-        // 乐观更新，提升点击反馈速度
-        isOwnerFollowing.toggle()
-        if var followerCount = ownerFollowerCount {
-            if wasFollowing {
-                followerCount = max(0, followerCount - 1)
-            } else {
-                followerCount += 1
+    @MainActor
+    func loadCreatorCard(mid: Int) async {
+        guard mid > 0, creatorFollowing[mid] == nil else { return }
+        do {
+            let stats = try await BiliAPI.shared.fetchUserCardStats(mid: mid)
+            guard !Task.isCancelled, creatorFollowing[mid] == nil else { return }
+            creatorFollowing[mid] = stats.following
+            if mid == videoDetail?.owner.mid {
+                ownerFollowerCount = stats.follower
+                ownerArchiveCount = stats.archiveCount
             }
-            ownerFollowerCount = followerCount
+        } catch {
+            // 名片加载失败时仍可查看主页，共创栏保留未知的关注状态。
+        }
+    }
+
+    @MainActor
+    func toggleCreatorFollow(mid: Int) async throws {
+        guard mid > 0, pendingCreatorFollows.insert(mid).inserted else { return }
+        defer { pendingCreatorFollows.remove(mid) }
+
+        let previous = creatorFollowing[mid]
+        let wasFollowing = previous ?? false
+        let isOwner = mid == videoDetail?.owner.mid
+        let previousFollowerCount = ownerFollowerCount
+        creatorFollowing[mid] = !wasFollowing
+        if isOwner, let count = previousFollowerCount {
+            ownerFollowerCount = max(0, count + (wasFollowing ? -1 : 1))
         }
 
         do {
-            let act = wasFollowing ? 2 : 1
-            try await BiliAPI.shared.modifyUserRelation(fid: ownerMid, act: act)
+            try await BiliAPI.shared.modifyUserRelation(fid: mid, act: wasFollowing ? 2 : 1)
         } catch {
-            // 失败时回滚状态，避免 UI 与服务端不一致
-            isOwnerFollowing = wasFollowing
-            ownerFollowerCount = previousFollowerCount
-            isOwnerFollowRequesting = false
+            creatorFollowing[mid] = previous
+            if isOwner { ownerFollowerCount = previousFollowerCount }
             throw error
         }
-
-        isOwnerFollowRequesting = false
     }
 
     func addToWatchLater() {

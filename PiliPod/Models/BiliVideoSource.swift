@@ -203,6 +203,13 @@ struct VideoDetailData: Codable {
     let desc: String
     let duration: Int
     let owner: VideoOwner
+    let staff: [VideoOwner]?
+
+    var creators: [VideoOwner] {
+        guard let staff else { return [owner] }
+        var seen = Set([owner.mid])
+        return [owner] + staff.filter { $0.mid > 0 && seen.insert($0.mid).inserted }
+    }
     let pages: [VideoPage]
     let pic: String
     let videos: Int
@@ -219,6 +226,7 @@ struct VideoDetailData: Codable {
         case desc
         case duration
         case owner
+        case staff
         case pages
         case pic
         case videos
@@ -229,7 +237,8 @@ struct VideoDetailData: Codable {
     }
 }
 
-struct VideoOwner: Codable {
+struct VideoOwner: Codable, Equatable {
+    let title: String?
     let mid: Int
     let name: String
     let face: String

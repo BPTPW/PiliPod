@@ -1,584 +1,6 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
-    "开始加载视频" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starting video loading"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画の読み込み開始"
-          }
-        }
-      }
-    },
-    "离线缓存检查完成" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline cache check completed"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オフラインキャッシュ確認完了"
-          }
-        }
-      }
-    },
-    "视频详情加载完成" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Video details loaded"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画詳細の読み込み完了"
-          }
-        }
-      }
-    },
-    "开始获取播放器信息" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Requesting player information"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレイヤー情報の取得開始"
-          }
-        }
-      }
-    },
-    "播放器信息获取失败，继续播放" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Player information unavailable; continuing playback"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレイヤー情報の取得失敗、再生を続行"
-          }
-        }
-      }
-    },
-    "播放进度解析完成" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playback position resolved"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再生位置の解析完了"
-          }
-        }
-      }
-    },
-    "使用离线缓存播放链接" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Using offline playback URLs"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オフライン再生URLを使用"
-          }
-        }
-      }
-    },
-    "DASH 流选择完成" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DASH streams selected"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DASHストリーム選択完了"
-          }
-        }
-      }
-    },
-    "视频加载失败" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Video loading failed"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画の読み込み失敗"
-          }
-        }
-      }
-    },
-    "开始准备 DASH 桥接" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparing DASH bridge"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DASHブリッジの準備開始"
-          }
-        }
-      }
-    },
-    "切换备用播放链接" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trying fallback playback URLs"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "予備の再生URLに切り替え"
-          }
-        }
-      }
-    },
-    "离线音视频读取完成" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offline media read completed"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オフラインメディアの読み込み完了"
-          }
-        }
-      }
-    },
-    "音视频索引下载及解析完成" : {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio/video indexes downloaded and parsed"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音声・映像インデックスのダウンロードと解析完了"
-          }
-        }
-      }
-    },
-    "从获取播放链接开始计时；每行显示累计时间和距上一阶段的耗时。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Measured from the playback URL request. Each row shows elapsed time and time since the previous stage."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生URLの取得開始から計測。各行に累計時間と前の段階からの所要時間を表示します。"
-          }
-        }
-      },
-      "extractionState" : "manual"
-    },
-    "使用原始播放列表" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Using original playlist"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "元のプレイリストを使用"
-          }
-        }
-      }
-    },
-    "封装格式" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Container format"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コンテナ形式"
-          }
-        }
-      },
-      "extractionState" : "manual"
-    },
-    "开始准备首屏播放列表" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Startup playlist preparation started"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開始用プレイリストの準備開始"
-          }
-        }
-      }
-    },
-    "开始签名播放请求" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request signing started"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リクエスト署名開始"
-          }
-        }
-      }
-    },
-    "开始获取播放链接" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playback URL request started"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生URLの取得開始"
-          }
-        }
-      }
-    },
-    "播放列表下载及关键帧解析完成" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playlist downloaded and keyframe parsed"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プレイリスト取得・キーフレーム解析完了"
-          }
-        }
-      }
-    },
-    "播放列表服务失败，回退原流" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playlist server failed; using original stream"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プレイリストサーバー失敗、元のストリームに切り替え"
-          }
-        }
-      }
-    },
-    "播放器准备完成" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Player ready to play"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プレーヤー再生準備完了"
-          }
-        }
-      }
-    },
-    "播放器接收链接" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Player received URL"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プレーヤーがURLを受信"
-          }
-        }
-      }
-    },
-    "播放接口响应完成" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playback API response received"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生APIの応答受信"
-          }
-        }
-      }
-    },
-    "播放请求签名完成" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request signing completed"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リクエスト署名完了"
-          }
-        }
-      }
-    },
-    "播放链接就绪" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playback URL ready"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生URLの準備完了"
-          }
-        }
-      }
-    },
-    "播放链接解析完成" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playback URL parsed"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生URLの解析完了"
-          }
-        }
-      }
-    },
-    "播放项目已安装" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Player item installed"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生アイテム設定完了"
-          }
-        }
-      }
-    },
-    "本地播放列表服务就绪" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local playlist server ready"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ローカルプレイリストサーバー準備完了"
-          }
-        }
-      }
-    },
-    "等待首帧" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for first frame"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最初のフレームを待機中"
-          }
-        }
-      },
-      "extractionState" : "manual"
-    },
-    "获取播放链接失败" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playback URL request failed"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生URLの取得失敗"
-          }
-        }
-      }
-    },
-    "首屏加载时间线" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Startup timeline"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生開始タイムライン"
-          }
-        }
-      },
-      "extractionState" : "manual"
-    },
-    "首帧可显示" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "First frame ready for display"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最初のフレーム表示準備完了"
-          }
-        }
-      }
-    },
-    "首帧总耗时" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Time to first frame"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最初のフレームまでの時間"
-          }
-        }
-      },
-      "extractionState" : "manual"
-    },
     "" : {
       "shouldTranslate" : false
     },
@@ -1146,6 +568,23 @@
         }
       }
     },
+    "DASH 流选择完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DASH streams selected"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DASHストリーム選択完了"
+          }
+        }
+      }
+    },
     "envelope loading" : {
       "localizations" : {
         "en" : {
@@ -1605,6 +1044,22 @@
         }
       }
     },
+    "UP主" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploader"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿者"
+          }
+        }
+      }
+    },
     "UP主觉得很赞" : {
       "localizations" : {
         "en" : {
@@ -1951,6 +1406,23 @@
         }
       }
     },
+    "从获取播放链接开始计时；每行显示累计时间和距上一阶段的耗时。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Measured from the playback URL request. Each row shows elapsed time and time since the previous stage."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生URLの取得開始から計測。各行に累計時間と前の段階からの所要時間を表示します。"
+          }
+        }
+      }
+    },
     "会清理 URL 响应缓存、Library/Caches（保留离线缓存视频）和 tmp 临时文件。封面、头像、表情和预览图会在下次使用时重新建立缓存。" : {
       "localizations" : {
         "en" : {
@@ -2011,6 +1483,23 @@
         }
       }
     },
+    "使用原始播放列表" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using original playlist"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "元のプレイリストを使用"
+          }
+        }
+      }
+    },
     "使用玻璃样式" : {
       "localizations" : {
         "en" : {
@@ -2023,6 +1512,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ガラススタイルを使用"
+          }
+        }
+      }
+    },
+    "使用离线缓存播放链接" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Using offline playback URLs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフライン再生URLを使用"
           }
         }
       }
@@ -2479,6 +1985,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "解像度"
+          }
+        }
+      }
+    },
+    "切换备用播放链接" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trying fallback playback URLs"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "予備の再生URLに切り替え"
           }
         }
       }
@@ -3395,6 +2918,23 @@
         }
       }
     },
+    "封装格式" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Container format"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンテナ形式"
+          }
+        }
+      }
+    },
     "将使用当前已拿到的真实播放 URL（保留原路径和签名）进行并行测速。" : {
       "localizations" : {
         "en" : {
@@ -3711,6 +3251,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "平滑化した余裕"
+          }
+        }
+      }
+    },
+    "开始准备 DASH 桥接" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing DASH bridge"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DASHブリッジの準備開始"
+          }
+        }
+      }
+    },
+    "开始准备首屏播放列表" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startup playlist preparation started"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始用プレイリストの準備開始"
+          }
+        }
+      }
+    },
+    "开始加载视频" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting video loading"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画の読み込み開始"
+          }
+        }
+      }
+    },
+    "开始签名播放请求" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request signing started"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエスト署名開始"
+          }
+        }
+      }
+    },
+    "开始获取播放器信息" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requesting player information"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイヤー情報の取得開始"
+          }
+        }
+      }
+    },
+    "开始获取播放链接" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback URL request started"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生URLの取得開始"
           }
         }
       }
@@ -4228,6 +3870,40 @@
         }
       }
     },
+    "播放列表下载及关键帧解析完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist downloaded and keyframe parsed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイリスト取得・キーフレーム解析完了"
+          }
+        }
+      }
+    },
+    "播放列表服务失败，回退原流" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist server failed; using original stream"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイリストサーバー失敗、元のストリームに切り替え"
+          }
+        }
+      }
+    },
     "播放器" : {
       "localizations" : {
         "en" : {
@@ -4240,6 +3916,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "プレーヤー"
+          }
+        }
+      }
+    },
+    "播放器信息获取失败，继续播放" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player information unavailable; continuing playback"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイヤー情報の取得失敗、再生を続行"
+          }
+        }
+      }
+    },
+    "播放器准备完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player ready to play"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤー再生準備完了"
+          }
+        }
+      }
+    },
+    "播放器接收链接" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player received URL"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤーがURLを受信"
           }
         }
       }
@@ -4260,6 +3987,23 @@
         }
       }
     },
+    "播放接口响应完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback API response received"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生APIの応答受信"
+          }
+        }
+      }
+    },
     "播放状态" : {
       "localizations" : {
         "en" : {
@@ -4272,6 +4016,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再生状態"
+          }
+        }
+      }
+    },
+    "播放请求签名完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request signing completed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエスト署名完了"
+          }
+        }
+      }
+    },
+    "播放进度解析完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback position resolved"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生位置の解析完了"
+          }
+        }
+      }
+    },
+    "播放链接就绪" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback URL ready"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生URLの準備完了"
+          }
+        }
+      }
+    },
+    "播放链接解析完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback URL parsed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生URLの解析完了"
+          }
+        }
+      }
+    },
+    "播放项目已安装" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player item installed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生アイテム設定完了"
           }
         }
       }
@@ -4800,6 +4629,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止中"
+          }
+        }
+      }
+    },
+    "本地播放列表服务就绪" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local playlist server ready"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカルプレイリストサーバー準備完了"
           }
         }
       }
@@ -5802,6 +5648,23 @@
         }
       }
     },
+    "视频加载失败" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video loading failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画の読み込み失敗"
+          }
+        }
+      }
+    },
     "视频参数" : {
       "localizations" : {
         "en" : {
@@ -5898,6 +5761,23 @@
         }
       }
     },
+    "视频详情加载完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video details loaded"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画詳細の読み込み完了"
+          }
+        }
+      }
+    },
     "视频选集" : {
       "localizations" : {
         "en" : {
@@ -5926,6 +5806,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オフライン保存"
+          }
+        }
+      }
+    },
+    "离线缓存检查完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline cache check completed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフラインキャッシュ確認完了"
           }
         }
       }
@@ -5974,6 +5871,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オフライン保存した動画は削除されません。管理するには、オフライン保存のページを開いてください。ページ内のカバー画像、アバター、プレビュー画像は次回再読み込みされます。"
+          }
+        }
+      }
+    },
+    "离线音视频读取完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline media read completed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフラインメディアの読み込み完了"
           }
         }
       }
@@ -6102,6 +6016,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ウィンドウ内セグメント数"
+          }
+        }
+      }
+    },
+    "等待首帧" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for first frame"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初のフレームを待機中"
           }
         }
       }
@@ -6428,6 +6359,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自動テストの記録"
+          }
+        }
+      }
+    },
+    "获取播放链接失败" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback URL request failed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生URLの取得失敗"
           }
         }
       }
@@ -7136,6 +7084,23 @@
         }
       }
     },
+    "音视频索引下载及解析完成" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio/video indexes downloaded and parsed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声・映像インデックスのダウンロードと解析完了"
+          }
+        }
+      }
+    },
     "音频" : {
       "localizations" : {
         "en" : {
@@ -7180,6 +7145,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "準備中"
+          }
+        }
+      }
+    },
+    "首屏加载时间线" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startup timeline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生開始タイムライン"
+          }
+        }
+      }
+    },
+    "首帧可显示" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First frame ready for display"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初のフレーム表示準備完了"
+          }
+        }
+      }
+    },
+    "首帧总耗时" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time to first frame"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初のフレームまでの時間"
           }
         }
       }

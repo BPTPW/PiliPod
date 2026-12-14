@@ -11,8 +11,12 @@ struct IntroTabDisplayModel: Equatable {
     let ownerName: String
     let ownerFollowerCount: Int?
     let ownerArchiveCount: Int?
-    let isOwnerFollowing: Bool
-    let isOwnerFollowRequesting: Bool
+    let creators: [VideoOwner]
+    let creatorFollowing: [Int: Bool]
+    let pendingCreatorFollows: Set<Int>
+
+    var isOwnerFollowing: Bool { creatorFollowing[ownerMid] == true }
+
     let fullSegmentBanner: String?
     let fullSegmentBannerCategoryRawValue: String?
     let title: String
@@ -49,7 +53,8 @@ struct IntroTabContentView: View, Equatable {
     let model: IntroTabDisplayModel
     let namespace: Namespace.ID
     let onOpenOwner: (Int, Int?) -> Void
-    let onToggleFollow: () -> Void
+    let onLoadCreatorCard: (Int) async -> Void
+    let onToggleFollow: (Int) async -> Bool
     let onToggleExpand: () -> Void
     let onOpenIntroLink: (URL) -> OpenURLAction.Result
     let onToggleLike: () -> Void
@@ -64,7 +69,7 @@ struct IntroTabContentView: View, Equatable {
     let onLaterWatch: () -> Void
     let onOpenPageDrawer: () -> Void
     let onSelectPage: (VideoPageListItem) -> Void
-    let onPageStripDragStateChange: (Bool) -> Void
+    let onStripDragStateChange: (Bool) -> Void
     let onOpenRelatedVideo: (VideoItem) -> Void
 
     static func == (lhs: IntroTabContentView, rhs: IntroTabContentView) -> Bool {
@@ -88,66 +93,132 @@ struct IntroTabContentView: View, Equatable {
         model.videoPages.count > 1
     }
 
+    private var stripDragGesture: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { _ in onStripDragStateChange(true) }
+            .onEnded { _ in onStripDragStateChange(false) }
+    }
+
+    private func avatar(_ face: String) -> some View {
+        CachedAsyncImage(url: URL(string: face)) { phase in
+            if case .success(let image) = phase {
+                image
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Circle()
+                    .fill(Color.gray)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .clipShape(Circle())
+    }
+
+    private var creatorStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 24) {
+                ForEach(model.creators, id: \.mid) { creator in
+                    creatorItem(creator)
+                        .task(id: creator.mid) { await onLoadCreatorCard(creator.mid) }
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .simultaneousGesture(stripDragGesture)
+    }
+
+    private func creatorItem(_ creator: VideoOwner) -> some View {
+        Button {
+            onOpenOwner(creator.mid, model.aid)
+        } label: {
+            HStack(spacing: 12) {
+                avatar(creator.face)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(creator.name)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.primary)
+                    if creator.mid == model.ownerMid {
+                        Text("UP主")
+                    } else if let role = creator.title {
+                        Text(role)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topLeading) {
+            CreatorFollowBadge(name: creator.name, following: model.creatorFollowing[creator.mid]) {
+                await onToggleFollow(creator.mid)
+            }
+            .offset(x: 21, y: -7)
+        }
+    }
+
+    private var ownerRow: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                avatar(model.ownerFace)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.ownerName)
+                        .font(.subheadline)
+                        .foregroundColor(.primary)
+                    if let follower = model.ownerFollowerCount,
+                       let archiveCount = model.ownerArchiveCount
+                    {
+                        Text("\(VideoItem.formatCount(follower))粉丝  \(archiveCount)视频")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("—粉丝  —视频")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Spacer()
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onOpenOwner(model.ownerMid, model.aid)
+            }
+
+            HStack {
+                ZStack {
+                    Capsule(style: .continuous)
+                        .fill(model.isOwnerFollowing ? .followedBackground : Color("BiliPink"))
+                        .animation(.smooth(duration: 0.1), value: model.isOwnerFollowing)
+
+                    Button {
+                        Task { _ = await onToggleFollow(model.ownerMid) }
+                    } label: {
+                        Text(model.isOwnerFollowing ? "已关注" : "关注")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(model.isOwnerFollowing ? .followedText : .white)
+                    }
+                    .disabled(model.pendingCreatorFollows.contains(model.ownerMid))
+                    .frame(width: 65, height: 25)
+                }
+                .glassEffect(
+                    .regular.interactive(),
+                    in: .capsule
+                )
+                .frame(width: 65, height: 25)
+            }
+        }
+    }
+
     var body: some View {
         VideoDetailScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        CachedAsyncImage(url: URL(string: model.ownerFace)) { phase in
-                            if case .success(let image) = phase {
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                            } else {
-                                Circle()
-                                    .fill(Color.gray)
-                            }
-                        }
-                        .frame(width: 40, height: 40)
-                        .clipShape(Circle())
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(model.ownerName)
-                                .font(.subheadline)
-                                .foregroundColor(.primary)
-                            if let follower = model.ownerFollowerCount,
-                               let archiveCount = model.ownerArchiveCount
-                            {
-                                Text("\(VideoItem.formatCount(follower))粉丝  \(archiveCount)视频")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            } else {
-                                Text("—粉丝  —视频")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        onOpenOwner(model.ownerMid, model.aid)
-                    }
-
-                    HStack {
-                        ZStack {
-                            Capsule(style: .continuous)
-                                .fill(model.isOwnerFollowing ? .followedBackground : Color("BiliPink"))
-                                .animation(.smooth(duration: 0.1), value: model.isOwnerFollowing)
-
-                            Button(action: onToggleFollow) {
-                                Text(model.isOwnerFollowing ? "已关注" : "关注")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundColor(model.isOwnerFollowing ? .followedText : .white)
-                            }
-                            .frame(width: 65, height: 25)
-                        }
-                        .glassEffect(
-                            .regular.interactive(),
-                            in: .capsule
-                        )
-                        .frame(width: 65, height: 25)
-                    }
+                if model.creators.count > 1 {
+                    creatorStrip
+                } else {
+                    ownerRow
+                        .task(id: model.ownerMid) { await onLoadCreatorCard(model.ownerMid) }
                 }
 
                 if let fullSegmentBanner = model.fullSegmentBanner {
@@ -350,16 +421,52 @@ struct IntroTabContentView: View, Equatable {
                 .padding(.top, 2)
                 .padding(.bottom, 8)
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 4)
-                    .onChanged { _ in
-                        onPageStripDragStateChange(true)
-                    }
-                    .onEnded { _ in
-                        onPageStripDragStateChange(false)
-                    }
-            )
+            .simultaneousGesture(stripDragGesture)
         }
         .padding(.top, 2)
+    }
+}
+
+private struct CreatorFollowBadge: View {
+    let name: String
+    let following: Bool?
+    let follow: () async -> Bool
+
+    @State private var isSubmitting = false
+    @State private var showsCheckmark = false
+
+    var body: some View {
+        if following == false || isSubmitting || showsCheckmark {
+            Button {
+                guard !isSubmitting, !showsCheckmark else { return }
+                isSubmitting = true
+                Task {
+                    let succeeded = await follow()
+                    isSubmitting = false
+                    guard succeeded else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        showsCheckmark = true
+                    }
+                    try? await Task.sleep(for: .milliseconds(600))
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        showsCheckmark = false
+                    }
+                }
+            } label: {
+                Image(systemName: showsCheckmark ? "checkmark" : "plus")
+                    .contentTransition(.symbolEffect(.replace))
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .glassEffect(.regular.tint(Color("BiliPink")).interactive(), in: .circle)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showsCheckmark ? Text("已关注") : Text("关注"))
+            .accessibilityValue(Text(name))
+            .disabled(isSubmitting || showsCheckmark)
+            .transition(.scale.combined(with: .opacity))
+        }
     }
 }

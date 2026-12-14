@@ -164,7 +164,7 @@ struct VideoDetailPage: View {
     @State private var fullscreenTrigger: FullscreenTrigger = .none
     @State private var selectedTab: VideoDetailTab = .intro
     @State private var playerCollapseFraction: CGFloat = 0
-    @State private var isDraggingVideoPageStrip = false
+    @State private var isDraggingIntroStrip = false
     @State private var toastMessage: String?
     @State private var activeSharePayload: SharePayload?
     @State private var isGeneratingShareImage = false
@@ -1224,7 +1224,7 @@ struct VideoDetailPage: View {
         TabPager(
             selectedTab: $selectedTab,
             width: width,
-            isSwipeEnabled: !isDraggingVideoPageStrip,
+            isSwipeEnabled: !isDraggingIntroStrip,
             leadingSwipeExclusionWidth: nonFullscreenBackSwipeReservedWidth,
             introContent: {
                 introTabContent
@@ -1264,8 +1264,9 @@ struct VideoDetailPage: View {
             ownerName: detail.owner.name,
             ownerFollowerCount: viewModel.ownerFollowerCount,
             ownerArchiveCount: viewModel.ownerArchiveCount,
-            isOwnerFollowing: viewModel.isOwnerFollowing,
-            isOwnerFollowRequesting: viewModel.isOwnerFollowRequesting,
+            creators: detail.creators,
+            creatorFollowing: viewModel.creatorFollowing,
+            pendingCreatorFollows: viewModel.pendingCreatorFollows,
             fullSegmentBanner: fullSegmentBanner?.text,
             fullSegmentBannerCategoryRawValue: fullSegmentBannerCategoryRawValue,
             title: viewModel.title,
@@ -1312,16 +1313,16 @@ struct VideoDetailPage: View {
                             fromViewAid: aid
                         )
                     },
-                    onToggleFollow: {
-                        guard !viewModel.isOwnerFollowRequesting else { return }
-                        Task {
-                            do {
-                                try await viewModel.toggleOwnerFollow()
-                            } catch {
-                                await MainActor.run {
-                                    toastMessage = error.localizedDescription
-                                }
-                            }
+                    onLoadCreatorCard: { mid in
+                        await viewModel.loadCreatorCard(mid: mid)
+                    },
+                    onToggleFollow: { mid in
+                        do {
+                            try await viewModel.toggleCreatorFollow(mid: mid)
+                            return viewModel.creatorFollowing[mid] == true
+                        } catch {
+                            toastMessage = error.localizedDescription
+                            return false
                         }
                     },
                     onToggleExpand: {
@@ -1373,8 +1374,8 @@ struct VideoDetailPage: View {
                             await switchVideoPage(to: page)
                         }
                     },
-                    onPageStripDragStateChange: { isDragging in
-                        isDraggingVideoPageStrip = isDragging
+                    onStripDragStateChange: { isDragging in
+                        isDraggingIntroStrip = isDragging
                     },
                     onOpenRelatedVideo: { item in
                         viewModel.prepareForNestedNavigation()
