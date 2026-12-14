@@ -69,21 +69,36 @@ class VideoDetailViewModel {
     private var skipSegmentsCID: Int = 0
     private var videoShotCID: Int = 0
 
-    var isLiked = false
-    var isDisliked = false
-    var isCoined = false
-    /// 当前用户对该视频已投的币数（区别于视频总投币数 coinCount）。
-    var userCoinCount = 0
+    private enum Reaction { case neutral, like, dislike }
+
+    // 未确认的操作只影响展示，失败时移除即可恢复已确认状态。
+    private var confirmedReaction = Reaction.neutral
+    private var pendingReaction: Reaction?
+    private var confirmedLikeCount = 0
+    private var didUpdateReaction = false
+    private var reaction: Reaction { pendingReaction ?? confirmedReaction }
+    var isLiked: Bool { reaction == .like }
+    var isDisliked: Bool { reaction == .dislike }
+    var likeCount: Int {
+        max(0, confirmedLikeCount + (isLiked ? 1 : 0) - (confirmedReaction == .like ? 1 : 0))
+    }
+
+    private var confirmedUserCoins = 0
+    private var confirmedCoinCount = 0
+    private var pendingCoins = 0
+    private var didUpdateCoins = false
+    var userCoinCount: Int { confirmedUserCoins + pendingCoins }
+    var coinCount: Int { confirmedCoinCount + pendingCoins }
+    var isCoined: Bool { userCoinCount > 0 }
+
     var isFavorited = false
     var isWatchLater = false
-
-    var likeCount = 0
-    var coinCount = 0
     var favoriteCount = 0
 
-    var isLikeRequesting = false
-    var isDislikeRequesting = false
-    var isCoinRequesting = false
+    private var slowReaction: Reaction?
+    var isLikeLoading: Bool { slowReaction == .like }
+    var isDislikeLoading: Bool { slowReaction == .dislike }
+    private(set) var isCoinLoading = false
     var isFavoriteRequesting = false
     var isWatchLaterRequesting = false
     var isTripleLikeRequesting = false
@@ -170,14 +185,12 @@ class VideoDetailViewModel {
         danmakuListSegmentCount = 0
         skipSegmentsCID = 0
         videoShotCID = 0
-        isLiked = false
-        isDisliked = false
-        isCoined = false
-        userCoinCount = 0
+        confirmedReaction = .neutral
+        confirmedUserCoins = 0
         isFavorited = false
         isWatchLater = false
-        likeCount = 0
-        coinCount = 0
+        confirmedLikeCount = 0
+        confirmedCoinCount = 0
         favoriteCount = 0
         lastReportedProgress = 0
         videoShotMetadata = nil
@@ -209,8 +222,8 @@ class VideoDetailViewModel {
                     self.cid = detail.cid
                 }
                 self.title = detail.title
-                self.likeCount = detail.stat.like
-                self.coinCount = detail.stat.coin
+                self.confirmedLikeCount = detail.stat.like
+                self.confirmedCoinCount = detail.stat.coin
                 self.favoriteCount = detail.stat.favorite
                 self.videoPages = detail.pages.map {
                     VideoPageListItem(
@@ -323,10 +336,13 @@ class VideoDetailViewModel {
                 do {
                     let relation = try await BiliAPI.shared.fetchArchiveRelation(bvid: bvid)
                     await MainActor.run {
-                        self.isLiked = relation.like
-                        self.isDisliked = relation.dislike
-                        self.userCoinCount = relation.coin
-                        self.isCoined = relation.coin > 0
+                        // 初始关系可能晚于用户操作返回，不能覆盖已提交的更改。
+                        if !self.didUpdateReaction {
+                            self.confirmedReaction = relation.like ? .like : (relation.dislike ? .dislike : .neutral)
+                        }
+                        if !self.didUpdateCoins {
+                            self.confirmedUserCoins = relation.coin
+                        }
                         self.isFavorited = relation.favorite
                     }
                 } catch {
@@ -1161,16 +1177,14 @@ class VideoDetailViewModel {
 
     // MARK: - Actions (UI Only)
 
+    @MainActor
     func toggleLike() {
-        Task { await toggleLikeAsync() }
+        toggleReaction(.like)
     }
 
+    @MainActor
     func toggleDislike() {
-        Task { await toggleDislikeAsync() }
-    }
-
-    func toggleCoin() {
-        // coin 的具体投币数量由 UI 选择，这里不做 toggle
+        toggleReaction(.dislike)
     }
 
     func toggleFavorite() {
@@ -1221,79 +1235,83 @@ class VideoDetailViewModel {
     }
 
     @MainActor
-    private func toggleLikeAsync() async {
-        guard !isLikeRequesting else { return }
-        guard aid != 0 else { return }
-
-        isLikeRequesting = true
-        let wasLiked = isLiked
-
-        do {
-            try await BiliAPI.shared.likeVideo(
-                aid: aid,
-                isCancel: wasLiked
-            )
-            if wasLiked {
-                isLiked = false
-                if likeCount > 0 { likeCount -= 1 }
-            } else {
-                isLiked = true
-                isDisliked = false
-                likeCount += 1
-            }
-        } catch {
-            self.error = error.localizedDescription
-        }
-
-        isLikeRequesting = false
+    private func toggleReaction(_ action: Reaction) {
+        guard aid != 0, slowReaction != action, !isTripleLikeRequesting else { return }
+        let isSending = pendingReaction != nil
+        pendingReaction = reaction == action ? .neutral : action
+        guard !isSending else { return }
+        Task { await submitReactions() }
     }
 
     @MainActor
-    private func toggleDislikeAsync() async {
-        guard !isDislikeRequesting else { return }
-        guard aid != 0 else { return }
-
-        isDislikeRequesting = true
-        let wasDisliked = isDisliked
-
-        do {
-            try await BiliAPI.shared.dislikeVideo(
-                aid: aid,
-                isCancel: wasDisliked
-            )
-            if wasDisliked {
-                isDisliked = false
-            } else {
-                isDisliked = true
-                isLiked = false
+    private func submitReactions() async {
+        // 点赞和点踩互斥。请求期间只保留最新选择，上一条完成后再提交。
+        defer { pendingReaction = nil }
+        while let target = pendingReaction, target != confirmedReaction {
+            let cancel = target == .neutral
+            let action = cancel ? confirmedReaction : target
+            let delay = Task {
+                try await Task.sleep(for: .seconds(1))
+                slowReaction = action
             }
-        } catch {
-            self.error = error.localizedDescription
+            defer {
+                delay.cancel()
+                slowReaction = nil
+            }
+            do {
+                if action == .like {
+                    try await BiliAPI.shared.likeVideo(aid: aid, isCancel: cancel)
+                } else {
+                    try await BiliAPI.shared.dislikeVideo(aid: aid, isCancel: cancel)
+                }
+                if target == .like {
+                    confirmedLikeCount += 1
+                } else if confirmedReaction == .like {
+                    confirmedLikeCount = max(0, confirmedLikeCount - 1)
+                }
+                confirmedReaction = target
+                didUpdateReaction = true
+            } catch {
+                self.error = error.localizedDescription
+                if pendingReaction == target { return }
+            }
         }
-
-        isDislikeRequesting = false
     }
 
     @MainActor
-    func coin(multiply: Int) async {
-        guard !isCoinRequesting else { return }
-        guard aid != 0 else { return }
-        guard multiply == 1 || multiply == 2 else { return }
-        guard userCoinCount + multiply <= 2 else { return }
+    func coin(multiply: Int) {
+        guard aid != 0, !isCoinLoading, !isTripleLikeRequesting,
+              (1...2).contains(multiply), userCoinCount + multiply <= 2 else { return }
 
-        isCoinRequesting = true
-        do {
-            try await BiliAPI.shared.coinVideo(
-                aid: aid,
-                multiply: multiply
-            )
-            isCoined = true
-            userCoinCount += multiply
-            coinCount += multiply
-        } catch {
-            self.error = error.localizedDescription
+        let isSending = pendingCoins > 0
+        pendingCoins += multiply
+        guard !isSending else { return }
+        Task { await submitCoins(multiply: multiply) }
+    }
+
+    @MainActor
+    private func submitCoins(multiply: Int) async {
+        var amount = multiply
+        while amount > 0 {
+            let delay = Task {
+                try await Task.sleep(for: .seconds(1))
+                isCoinLoading = true
+            }
+            defer {
+                delay.cancel()
+                isCoinLoading = false
+            }
+            do {
+                try await BiliAPI.shared.coinVideo(aid: aid, multiply: amount)
+                confirmedUserCoins += amount
+                confirmedCoinCount += amount
+                didUpdateCoins = true
+            } catch {
+                self.error = error.localizedDescription
+            }
+            pendingCoins -= amount
+            amount = pendingCoins
         }
-        isCoinRequesting = false
     }
 
     @MainActor
@@ -1304,7 +1322,7 @@ class VideoDetailViewModel {
             isFavorited: isFavorited
         )
 
-        guard !isTripleLikeRequesting, aid != 0 else { return previousState }
+        guard !isTripleLikeRequesting, pendingReaction == nil, pendingCoins == 0, aid != 0 else { return previousState }
 
         isTripleLikeRequesting = true
         defer { isTripleLikeRequesting = false }
@@ -1312,17 +1330,17 @@ class VideoDetailViewModel {
         do {
             let result = try await BiliAPI.shared.tripleLikeVideo(aid: aid)
 
-            if result.like, !isLiked {
-                isLiked = true
-                isDisliked = false
-                likeCount += 1
+            if result.like {
+                if !isLiked { confirmedLikeCount += 1 }
+                confirmedReaction = .like
+                didUpdateReaction = true
             }
 
             if result.coin {
                 let addedCoinCount = min(max(0, 2 - userCoinCount), result.multiply ?? 2)
-                isCoined = true
-                userCoinCount += addedCoinCount
-                coinCount += addedCoinCount
+                confirmedUserCoins += addedCoinCount
+                confirmedCoinCount += addedCoinCount
+                didUpdateCoins = true
             }
 
             if result.fav, !isFavorited {

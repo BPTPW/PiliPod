@@ -1286,9 +1286,9 @@ struct VideoDetailPage: View {
             coinCount: viewModel.coinCount,
             favoriteCount: viewModel.favoriteCount,
             shareCount: detail.stat.share,
-            isLikeRequesting: viewModel.isLikeRequesting,
-            isDislikeRequesting: viewModel.isDislikeRequesting,
-            isCoinRequesting: viewModel.isCoinRequesting,
+            isLikeLoading: viewModel.isLikeLoading,
+            isDislikeLoading: viewModel.isDislikeLoading,
+            isCoinLoading: viewModel.isCoinLoading,
             isFavoriteRequesting: viewModel.isFavoriteRequesting,
             isWatchLaterRequesting: viewModel.isWatchLaterRequesting,
             currentPageCID: currentVideoPage?.cid ?? viewModel.cid,
@@ -1347,10 +1347,10 @@ struct VideoDetailPage: View {
                         }
                     },
                     onCoin1: {
-                        Task { await viewModel.coin(multiply: 1) }
+                        viewModel.coin(multiply: 1)
                     },
                     onCoin2: {
-                        Task { await viewModel.coin(multiply: 2) }
+                        viewModel.coin(multiply: 2)
                     },
                     onToggleFavorite: {
                         isFavoriteSheetPresented = true
@@ -2188,9 +2188,9 @@ struct VideoActionBar: View {
     let favoriteCount: Int
     let shareCount: Int
 
-    let isLikeRequesting: Bool
-    let isDislikeRequesting: Bool
-    let isCoinRequesting: Bool
+    let isLikeLoading: Bool
+    let isDislikeLoading: Bool
+    let isCoinLoading: Bool
     let isFavoriteRequesting: Bool
     let isWatchLaterRequesting: Bool
 
@@ -2225,7 +2225,8 @@ struct VideoActionBar: View {
                 title: formatCount(likeCount),
                 systemImage: "hand.thumbsup.fill",
                 isActive: isLiked || tripleLikeOverride == true,
-                isDisabled: false,
+                isDisabled: isLikeLoading,
+                isLoading: isLikeLoading,
                 chargeProgress: tripleChargeProgress,
                 isCharging: isTripleCharging,
                 completionScale: tripleCompletionScale,
@@ -2239,8 +2240,8 @@ struct VideoActionBar: View {
                 title: L10n.string("video.dislike"),
                 systemImage: "hand.thumbsdown.fill",
                 isActive: isDisliked,
-                // isDisabled: isDislikeRequesting,
-                isDisabled: false,
+                isDisabled: isDislikeLoading,
+                isLoading: isDislikeLoading,
                 onTap: onToggleDislike
             )
 
@@ -2248,7 +2249,8 @@ struct VideoActionBar: View {
                 title: formatCount(coinCount),
                 assetImage: "BiliCoin",
                 isActive: isCoined || tripleCoinOverride == true,
-                isDisabled: isCoinRequesting || userCoinCount >= 2,
+                isDisabled: isCoinLoading || userCoinCount >= 2,
+                isLoading: isCoinLoading,
                 userCoinCount: userCoinCount,
                 chargeProgress: tripleChargeProgress,
                 isCharging: isTripleCharging,
@@ -2384,13 +2386,14 @@ struct VideoActionBar: View {
 
     private func requestTripleLike() {
         Task { @MainActor in
-            let result = await onTripleLike()
+            _ = await onTripleLike()
             while isTripleCompletionAnimating {
                 guard await waitForTriplePress(milliseconds: 50) else { return }
             }
-            tripleLikeOverride = result.isLiked
-            tripleCoinOverride = result.isCoined
-            tripleFavoriteOverride = result.isFavorited
+            tripleChargeProgress = 0
+            tripleLikeOverride = nil
+            tripleCoinOverride = nil
+            tripleFavoriteOverride = nil
         }
     }
 
@@ -2420,6 +2423,7 @@ private struct VideoTripleLikeButton: View {
     let systemImage: String
     let isActive: Bool
     let isDisabled: Bool
+    let isLoading: Bool
     let chargeProgress: CGFloat
     let isCharging: Bool
     let completionScale: CGFloat
@@ -2434,9 +2438,13 @@ private struct VideoTripleLikeButton: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(isActive ? Color("BiliPink") : Color("BiliPink").opacity(chargeProgress))
 
-                Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(isActive || chargeProgress > 0.45 ? .white : .primary)
+                if isLoading {
+                    ProgressView().controlSize(.small).tint(isActive ? .white : .primary)
+                } else {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(isActive || chargeProgress > 0.45 ? .white : .primary)
+                }
             }
             .frame(width: 44, height: 44)
             .glassEffect(.regular.interactive(), in: .circle)
@@ -2466,6 +2474,7 @@ private struct VideoTripleLikeButton: View {
             onStarted: onPressStarted,
             onFinished: onPressEnded
         ))
+        .disabled(isDisabled)
         .opacity(isDisabled ? 0.6 : 1)
     }
 }
@@ -2477,6 +2486,7 @@ private struct VideoCoinMenuButton: View {
     let assetImage: String
     let isActive: Bool
     let isDisabled: Bool
+    let isLoading: Bool
     let userCoinCount: Int
     let chargeProgress: CGFloat
     let isCharging: Bool
@@ -2501,12 +2511,16 @@ private struct VideoCoinMenuButton: View {
                                 : Color("BiliPink").opacity(chargeProgress)
                         )
 
-                    Image(assetImage)
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 18, height: 18)
-                        .foregroundStyle(isActive || isTripleHighlighted || chargeProgress > 0.45 ? .white : .primary)
+                    if isLoading {
+                        ProgressView().controlSize(.small).tint(isActive ? .white : .primary)
+                    } else {
+                        Image(assetImage)
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 18, height: 18)
+                            .foregroundStyle(isActive || isTripleHighlighted || chargeProgress > 0.45 ? .white : .primary)
+                    }
                 }
                 .frame(width: 44, height: 44)
                 .glassEffect(
@@ -2589,6 +2603,7 @@ private struct VideoActionButton: View {
     let assetImage: String?
     let isActive: Bool
     let isDisabled: Bool
+    let isLoading: Bool
     let chargeProgress: CGFloat
     let isCharging: Bool
     let completionScale: CGFloat
@@ -2600,6 +2615,7 @@ private struct VideoActionButton: View {
         systemImage: String,
         isActive: Bool,
         isDisabled: Bool,
+        isLoading: Bool = false,
         chargeProgress: CGFloat = 0,
         isCharging: Bool = false,
         completionScale: CGFloat = 1,
@@ -2611,6 +2627,7 @@ private struct VideoActionButton: View {
         assetImage = nil
         self.isActive = isActive
         self.isDisabled = isDisabled
+        self.isLoading = isLoading
         self.chargeProgress = chargeProgress
         self.isCharging = isCharging
         self.completionScale = completionScale
@@ -2623,6 +2640,7 @@ private struct VideoActionButton: View {
         assetImage: String,
         isActive: Bool,
         isDisabled: Bool,
+        isLoading: Bool = false,
         chargeProgress: CGFloat = 0,
         isCharging: Bool = false,
         completionScale: CGFloat = 1,
@@ -2634,6 +2652,7 @@ private struct VideoActionButton: View {
         self.assetImage = assetImage
         self.isActive = isActive
         self.isDisabled = isDisabled
+        self.isLoading = isLoading
         self.chargeProgress = chargeProgress
         self.isCharging = isCharging
         self.completionScale = completionScale
@@ -2653,7 +2672,9 @@ private struct VideoActionButton: View {
                                 : Color("BiliPink").opacity(chargeProgress)
                         )
                     Group {
-                        if let systemImage {
+                        if isLoading {
+                            ProgressView().controlSize(.small).tint(isActive ? .white : .primary)
+                        } else if let systemImage {
                             Image(systemName: systemImage)
                                 .font(.system(size: 16, weight: .semibold))
                         } else if let assetImage {

@@ -36,9 +36,9 @@ struct IntroTabDisplayModel: Equatable {
     let coinCount: Int
     let favoriteCount: Int
     let shareCount: Int
-    let isLikeRequesting: Bool
-    let isDislikeRequesting: Bool
-    let isCoinRequesting: Bool
+    let isLikeLoading: Bool
+    let isDislikeLoading: Bool
+    let isCoinLoading: Bool
     let isFavoriteRequesting: Bool
     let isWatchLaterRequesting: Bool
     let currentPageCID: Int
@@ -301,9 +301,9 @@ struct IntroTabContentView: View, Equatable {
                     coinCount: model.coinCount,
                     favoriteCount: model.favoriteCount,
                     shareCount: model.shareCount,
-                    isLikeRequesting: model.isLikeRequesting,
-                    isDislikeRequesting: model.isDislikeRequesting,
-                    isCoinRequesting: model.isCoinRequesting,
+                    isLikeLoading: model.isLikeLoading,
+                    isDislikeLoading: model.isDislikeLoading,
+                    isCoinLoading: model.isCoinLoading,
                     isFavoriteRequesting: model.isFavoriteRequesting,
                     isWatchLaterRequesting: model.isWatchLaterRequesting,
                     onToggleLike: onToggleLike,
