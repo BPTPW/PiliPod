@@ -34,6 +34,23 @@ final class PlaybackSession: NSObject {
     private var settingsObserver: NSObjectProtocol?
     private var isAmbientModeVisible = false
 
+    private var enteredBackground = false
+    private var foregroundID: UUID?
+    private(set) var wantsPlayback = false
+    var recoveryID: UUID? { wantsPlayback ? foregroundID : nil }
+    var hasFailedPlayback: Bool { avPlayerSession.failedPlaybackTime != nil }
+
+    func didEnterBackground() {
+        foregroundID = nil
+        enteredBackground = true
+    }
+
+    func didBecomeActive() {
+        guard enteredBackground else { return }
+        enteredBackground = false
+        foregroundID = UUID()
+    }
+
     private(set) var isPlaying = false
     private(set) var playbackRate = 1.0
     private(set) var playbackSeekRevision = 0
@@ -73,6 +90,7 @@ final class PlaybackSession: NSObject {
 
         avPlayerSession.onSnapshot = { [weak self] snapshot in
             guard let self else { return }
+            self.wantsPlayback = self.avPlayerSession.wantsPlayback
             self.currentTime = snapshot.currentTime
             self.duration = snapshot.duration
             self.bufferedUntil = snapshot.bufferedUntil
@@ -151,6 +169,7 @@ final class PlaybackSession: NSObject {
         initialSeekTime: TimeInterval? = nil,
         startup: PlaybackStartupDiagnostics? = nil
     ) {
+        foregroundID = nil
         let diagnostics = startup ?? PlaybackStartupDiagnostics()
         startupDiagnostics = diagnostics
         avPlayerSession.play(stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics)
@@ -173,7 +192,11 @@ final class PlaybackSession: NSObject {
         avPlayerSession.setRate(playbackRate)
     }
 
-    func stop() { avPlayerSession.stop() }
+    func stop() {
+        foregroundID = nil
+        enteredBackground = false
+        avPlayerSession.stop()
+    }
 
     func seek(to time: TimeInterval) {
         playbackSeekRevision &+= 1

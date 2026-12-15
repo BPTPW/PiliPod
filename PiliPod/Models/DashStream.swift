@@ -89,6 +89,16 @@ struct DashStream {
 
     var supportsDolby: Bool { dolbyAudioURL != nil }
 
+    var hasExpiredPlaybackURL: Bool {
+        let now = Date().timeIntervalSince1970
+        return [videoURL, audioURL].contains { url in
+            guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  let value = items.first(where: { $0.name == "deadline" })?.value,
+                  let deadline = TimeInterval(value), deadline > 0 else { return false }
+            return deadline <= now
+        }
+    }
+
     func applying(dolbyEnabled: Bool) -> DashStream {
         guard dolbyEnabled == isDolbyEnabled else {
             let route = AudioVideoSettingsStore.load().playbackCDNRoute

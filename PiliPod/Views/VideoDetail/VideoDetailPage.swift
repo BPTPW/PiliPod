@@ -873,6 +873,16 @@ struct VideoDetailPage: View {
                 }
             }
         }
+        .task(id: bindableViewModel.player?.recoveryID) {
+            guard let id = bindableViewModel.player?.recoveryID else { return }
+            do {
+                try await bindableViewModel.recoverPlaybackAfterBackground(id: id)
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError),
+                      bindableViewModel.player?.recoveryID == id else { return }
+                toastMessage = error.localizedDescription
+            }
+        }
         .onDisappear {
             if let player = bindableViewModel.player {
                 player.setListenVideoModeActive(false)
@@ -1794,6 +1804,7 @@ struct VideoDetailPage: View {
     }
 
     private func handleDidEnterBackground() {
+        viewModel.player?.didEnterBackground()
         if isListenVideoPresented {
             syncSystemMediaControl(reason: "listen-video-background")
             return
@@ -1804,7 +1815,7 @@ struct VideoDetailPage: View {
               let player = viewModel.player
         else { return }
 
-        shouldResumeAfterBackgroundPause = player.isPlaying
+        shouldResumeAfterBackgroundPause = player.wantsPlayback
         backgroundPauseRestoreTime = player.currentTime
 
         guard shouldResumeAfterBackgroundPause else {
@@ -1832,6 +1843,7 @@ struct VideoDetailPage: View {
     }
 
     private func handleDidBecomeActive() {
+        viewModel.player?.didBecomeActive()
         // Return background PiP to the existing inline/fullscreen surface and
         // cancel pending starts without changing the current playback state.
         if let player = viewModel.player,

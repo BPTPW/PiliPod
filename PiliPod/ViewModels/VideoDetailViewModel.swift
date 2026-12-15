@@ -552,12 +552,70 @@ class VideoDetailViewModel {
         let shouldResume = pendingNavigationResumeTime == nil
             ? (currentPlayer?.isPlaying ?? true)
             : pendingNavigationShouldResume
+        isReloadingCurrentVideo = true
+        defer { isReloadingCurrentVideo = false }
+        let (resolvedStream, startup) = try await refreshStream(cid: targetCID)
+
+        guard let currentPlayer else { return }
+        currentPlayer.play(stream: resolvedStream, startup: startup)
+        currentPlayer.setPlaybackRate(resumeRate)
+
+        await restorePlaybackState(
+            on: currentPlayer,
+            time: resumeTime,
+            rate: resumeRate,
+            shouldResume: shouldResume
+        )
+        pendingNavigationResumeTime = nil
+    }
+
+    @MainActor
+    func recoverPlaybackAfterBackground(id: UUID) async throws {
+        guard let player, player.recoveryID == id, !isPlayingOfflineCache,
+              let dashStream, pendingNavigationResumeTime == nil else { return }
+
+        let targetCID = cid > 0 ? cid : (videoDetail?.cid ?? 0)
+        guard targetCID > 0 else { return }
+        let expired = dashStream.hasExpiredPlaybackURL
+        while !Task.isCancelled, self.player === player, player.recoveryID == id {
+            let position = player.currentTime
+            let seekRevision = player.playbackSeekRevision
+            if !expired, !player.hasFailedPlayback {
+                // Buffered segments can keep playing well after the connection dies.
+                try await Task.sleep(for: .seconds(8))
+                guard player.playbackSeekRevision == seekRevision,
+                      player.currentTime == position || player.hasFailedPlayback else { continue }
+            }
+
+            func stillNeedsRecovery() -> Bool {
+                !Task.isCancelled && self.player === player && player.recoveryID == id &&
+                    (cid > 0 ? cid : videoDetail?.cid) == targetCID &&
+                    player.playbackSeekRevision == seekRevision && !isReloadingCurrentVideo &&
+                    pendingNavigationResumeTime == nil && !isPlayingOfflineCache &&
+                    (expired || player.hasFailedPlayback || player.currentTime == position)
+            }
+
+            guard stillNeedsRecovery() else { return }
+            let (stream, startup) = try await refreshStream(
+                cid: targetCID,
+                canApply: stillNeedsRecovery
+            )
+            let time = player.currentTime
+            player.play(stream: stream, initialSeekTime: time, startup: startup)
+            player.seek(to: time)
+            player.setPlaybackRate(selectedPlaybackRate)
+            return
+        }
+    }
+
+    @MainActor
+    private func refreshStream(
+        cid targetCID: Int,
+        canApply: () -> Bool = { true }
+    ) async throws -> (DashStream, PlaybackStartupDiagnostics) {
         let preferredQualityCode = selectedQualityCode
         let playbackSettings = AudioVideoSettingsStore.load()
         let preferredCodec = playbackSettings.preferredCodec
-
-        isReloadingCurrentVideo = true
-        defer { isReloadingCurrentVideo = false }
 
         let startup = PlaybackStartupDiagnostics()
         startup.mark("开始获取播放链接")
@@ -566,6 +624,7 @@ class VideoDetailViewModel {
             cid: targetCID,
             startup: startup
         )
+        guard canApply() else { throw CancellationError() }
         let options = DashStreamSelector.qualityOptions(from: playUrlResponse)
         let availableQualityCodes = options.map(\.code)
         let fallbackQuality =
@@ -595,18 +654,7 @@ class VideoDetailViewModel {
         dashStream = resolvedStream
         isPlayingOfflineCache = false
         error = nil
-
-        guard let currentPlayer else { return }
-        currentPlayer.play(stream: resolvedStream, startup: startup)
-        currentPlayer.setPlaybackRate(resumeRate)
-
-        await restorePlaybackState(
-            on: currentPlayer,
-            time: resumeTime,
-            rate: resumeRate,
-            shouldResume: shouldResume
-        )
-        pendingNavigationResumeTime = nil
+        return (resolvedStream, startup)
     }
 
     @MainActor

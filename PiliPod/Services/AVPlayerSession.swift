@@ -47,7 +47,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private var onPictureInPictureRestore: (() -> Void)?
     private var onPictureInPictureStopped: (() -> Void)?
     private var playbackSettings: AudioVideoSettings
-    private var wantsPlayback = false
+    private(set) var wantsPlayback = false
+    private(set) var failedPlaybackTime: TimeInterval?
     private var pendingSeekTime: TimeInterval?
     private var lastAccessLogBytes: Int64 = 0
     private var lastAccessLogSampleUptime: TimeInterval?
@@ -252,6 +253,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         tearDownItem()
         startupDiagnostics = startup
         activeStream = stream
+        pendingSeekTime = nil
+        failedPlaybackTime = nil
         wantsPlayback = true
         errorMessage = nil
         prepareTask = Task { [weak self] in
@@ -298,6 +301,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         prepareTask?.cancel()
         tearDownItem()
         activeStream = nil
+        failedPlaybackTime = nil
         wantsPlayback = true
         errorMessage = nil
         isLivePlayback = true
@@ -357,6 +361,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     func pause() { wantsPlayback = false; player.pause(); publish() }
     func stop() {
+        failedPlaybackTime = nil
+        pendingSeekTime = nil
         wantsPlayback = false; generation &+= 1; prepareTask?.cancel(); tearDownItem(); publish()
     }
 
@@ -470,7 +476,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             ? bridgeDiagnostics.loadingSpeedBytesPerSecond
             : (item.map(updateAccessLogSpeed) ?? 0)
         snapshot = PlayerUIPlaybackSnapshot(
-            currentTime: time.isFinite ? max(time, 0) : 0,
+            currentTime: failedPlaybackTime ?? (time.isFinite ? max(time, 0) : 0),
             duration: duration.isFinite ? max(duration, 0) : 0,
             bufferedUntil: buffered.isFinite ? max(buffered, 0) : 0,
             isPlaying: wantsPlayback && player.timeControlStatus != .paused,
@@ -821,7 +827,15 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private func fail(_ error: Error) {
         logPlaybackFailure(error)
         errorMessage = nil
-        wantsPlayback = false
+        // An expired DASH request can fail while suspended. Keep the last
+        // position and play intent even after AVPlayer releases the item.
+        if !isLivePlayback, player.currentItem != nil, let activeStream,
+           !activeStream.videoURL.isFileURL
+        {
+            failedPlaybackTime = pendingSeekTime ?? snapshot.currentTime
+        } else {
+            wantsPlayback = false
+        }
         tearDownItem()
         publish()
     }
