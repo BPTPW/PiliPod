@@ -1359,9 +1359,7 @@ struct VideoDetailPage: View {
                     onShareWithTime: shareTimestampLink,
                     onShareImage: sharePosterImage,
                     onLaterWatch: {
-                        if !viewModel.isWatchLater {
-                            viewModel.addToWatchLater()
-                        }
+                        viewModel.toggleWatchLater()
                     },
                     onOpenPageDrawer: {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {

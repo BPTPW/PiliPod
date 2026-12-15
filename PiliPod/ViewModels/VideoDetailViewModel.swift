@@ -93,7 +93,7 @@ class VideoDetailViewModel {
     var isCoined: Bool { userCoinCount > 0 }
 
     var isFavorited = false
-    var isWatchLater = false
+    private(set) var isWatchLater = false
     var favoriteCount = 0
 
     private var slowReaction: Reaction?
@@ -101,7 +101,7 @@ class VideoDetailViewModel {
     var isDislikeLoading: Bool { slowReaction == .dislike }
     private(set) var isCoinLoading = false
     var isFavoriteRequesting = false
-    var isWatchLaterRequesting = false
+    private(set) var isWatchLaterRequesting = false
     var isTripleLikeRequesting = false
 
     let bvid: String
@@ -220,6 +220,7 @@ class VideoDetailViewModel {
             await MainActor.run {
                 self.videoDetail = detail
                 self.aid = detail.aid
+                self.loadWatchLaterStatus()
                 if self.cid <= 0 {
                     self.cid = detail.cid
                 }
@@ -1265,10 +1266,6 @@ class VideoDetailViewModel {
         }
     }
 
-    func addToWatchLater() {
-        Task { await addToWatchLaterAsync() }
-    }
-
     @MainActor
     private func toggleReaction(_ action: Reaction) {
         guard aid != 0, slowReaction != action, !isTripleLikeRequesting else { return }
@@ -1395,19 +1392,39 @@ class VideoDetailViewModel {
     }
 
     @MainActor
-    private func addToWatchLaterAsync() async {
-        guard !isWatchLaterRequesting else { return }
-        guard !isWatchLater else { return }
-        guard !bvid.isEmpty else { return }
+    private func loadWatchLaterStatus() {
+        guard LoginSession.shared.cookies?.SESSDATA.isEmpty == false else { return }
 
         isWatchLaterRequesting = true
-        do {
-            try await BiliAPI.shared.addToWatchLater(bvid: bvid)
-            isWatchLater = true
-        } catch {
-            self.error = error.localizedDescription
+        Task { @MainActor in
+            defer { isWatchLaterRequesting = false }
+            do {
+                let data = try await BiliAPI.shared.fetchWatchLaterList()
+                isWatchLater = data.list?.contains { $0.aid == aid || $0.bvid == bvid } ?? false
+            } catch {
+                ErrorLogService.record(error, context: "加载稍后再看状态")
+            }
         }
-        isWatchLaterRequesting = false
+    }
+
+    @MainActor
+    func toggleWatchLater() {
+        guard !isWatchLaterRequesting, aid > 0, !bvid.isEmpty else { return }
+
+        isWatchLaterRequesting = true
+        Task { @MainActor in
+            defer { isWatchLaterRequesting = false }
+            do {
+                if isWatchLater {
+                    try await BiliAPI.shared.removeFromWatchLater(aid: aid)
+                } else {
+                    try await BiliAPI.shared.addToWatchLater(bvid: bvid)
+                }
+                isWatchLater.toggle()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
     }
 
     func fetchFavoriteFoldersForCurrentUser() async throws -> [FavoriteFolderItem] {
