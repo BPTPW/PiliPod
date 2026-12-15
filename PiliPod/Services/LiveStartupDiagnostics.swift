@@ -15,6 +15,7 @@ final class PlaybackStartupDiagnostics {
     private let startedAt = ProcessInfo.processInfo.systemUptime
     private(set) var events: [Event] = []
     private(set) var streamFormat: String?
+    var failed = false
     private(set) var firstFrameTime: TimeInterval?
 
     func mark(_ label: String) {

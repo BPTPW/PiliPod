@@ -233,10 +233,14 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         startup?.mark("播放器接收链接")
         configureBackgroundPlayback(allowsPlayback: playbackSettings.allowsBackgroundPlayback)
         guard Self.supports(videoCodec: stream.videoCodec) else {
-            fail(PlaybackError.unsupportedVideoCodec(stream.videoCodec)); return
+            startup?.failed = true
+            fail(PlaybackError.unsupportedVideoCodec(stream.videoCodec))
+            return
         }
         guard Self.supports(audioCodec: stream.audioCodec) else {
-            fail(PlaybackError.unsupportedAudioCodec(stream.audioCodec)); return
+            startup?.failed = true
+            fail(PlaybackError.unsupportedAudioCodec(stream.audioCodec))
+            return
         }
         let isLocalCache = stream.videoURL.isFileURL && stream.audioURL.isFileURL
         if !isLocalCache {
@@ -244,7 +248,11 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                   stream.videoSegmentBase?.indexRange != nil,
                   stream.audioSegmentBase?.initialization != nil,
                   stream.audioSegmentBase?.indexRange != nil
-            else { fail(PlaybackError.missingSegmentIndex); return }
+            else {
+                startup?.failed = true
+                fail(PlaybackError.missingSegmentIndex)
+                return
+            }
         }
 
         generation &+= 1
@@ -290,6 +298,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                 }
             }
             guard requestGeneration == self.generation else { return }
+            startup?.failed = true
             self.fail(lastError ?? PlaybackError.preparationFailed)
         }
     }
@@ -394,6 +403,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                 Task { @MainActor in
                     guard let self, self.player.currentItem === item else { return }
                     if item.status == .failed {
+                        self.startupDiagnostics?.failed = true
                         self.fail(item.error ?? PlaybackError.preparationFailed)
                     } else if item.status == .readyToPlay {
                         self.startupDiagnostics?.mark("播放器准备完成")
@@ -1025,11 +1035,14 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
         }
         guard let videoBase = stream.videoSegmentBase,
               let audioBase = stream.audioSegmentBase else { throw DASHBridgeError.unsupported }
-        async let video = rendition(url: stream.videoURL, base: videoBase, headers: headers)
-        async let audio = rendition(url: stream.audioURL, base: audioBase, headers: headers)
-        let (v, a) = try await (video, audio)
-        await startup?.mark("音视频索引下载及解析完成")
         let server = try LoopbackHTTPServer.make(headers: headers)
+        async let video = rendition(url: stream.videoURL, base: videoBase, server: server)
+        async let audio = rendition(url: stream.audioURL, base: audioBase, server: server)
+        let (v, a) = try await (video, audio)
+        try Task.checkCancellation()
+        await startup?.mark("音视频索引下载及解析完成")
+        v.prefetch(prefix: "v", into: server, time: initialSeekTime)
+        a.prefetch(prefix: "a", into: server, time: initialSeekTime)
         let base = server.baseURL
         server.add(path: "/master.m3u8", route: .data(master(stream: stream, base: base)))
         server.add(
@@ -1042,6 +1055,7 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
         )
         v.register(prefix: "v", into: server)
         a.register(prefix: "a", into: server)
+        try Task.checkCancellation()
         try await server.start()
         await startup?.mark("本地播放列表服务就绪")
         return LocalDASHHLSBridge(
@@ -1062,20 +1076,36 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
         return Data(text.utf8)
     }
 
-    private static func rendition(url: URL, base: DASHSegmentBase,
-                                  headers: [String: String]) async throws -> DASHRendition
-    {
+    private static func rendition(
+        url: URL, base: DASHSegmentBase, server: LoopbackHTTPServer
+    ) async throws -> DASHRendition {
         guard let initRange = parse(base.initialization),
               let indexRange = parse(base.indexRange) else { throw DASHBridgeError.invalidRange }
-        let index = try await fetch(url: url, range: indexRange, headers: headers)
+
+        // A typical SegmentBase starts with adjacent initialization and SIDX boxes.
+        // Keep the original file offset when parsing the sliced index.
+        if initRange.start == 0, indexRange.end < 2 * 1024 * 1024,
+           initRange.end == indexRange.start - 1
+        {
+            let combined = DASHByteRange(start: 0, end: indexRange.end)
+            if let bytes = try? await server.fetchIndex(url: url, range: combined, combined: true),
+               let segments = try? SIDX.parse(Data(bytes.dropFirst(Int(indexRange.start))),
+                                              offset: indexRange.start),
+               !segments.isEmpty
+            {
+                return DASHRendition(
+                    url: url, initialization: initRange, segments: segments, localData: nil,
+                    duration: 0, initializationData: Data(bytes.prefix(Int(indexRange.start)))
+                )
+            }
+            try Task.checkCancellation()
+        }
+
+        let index = try await server.fetchIndex(url: url, range: indexRange)
         let segments = try SIDX.parse(index, offset: indexRange.start)
         guard !segments.isEmpty else { throw DASHBridgeError.invalidIndex }
         return DASHRendition(
-            url: url,
-            initialization: initRange,
-            segments: segments,
-            localData: nil,
-            duration: 0
+            url: url, initialization: initRange, segments: segments, localData: nil, duration: 0
         )
     }
 
@@ -1085,24 +1115,26 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
               end >= start else { return nil }
         return DASHByteRange(start: start, end: end)
     }
-
-    private static func fetch(url: URL, range: DASHByteRange,
-                              headers: [String: String]) async throws -> Data
-    {
-        var request = URLRequest(url: url); request.setValue(
-            range.header,
-            forHTTPHeaderField: "Range"
-        ); request.timeoutInterval = 15
-        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200 ... 299).contains(http.statusCode) else { throw DASHBridgeError.unsupported }
-        return data
-    }
 }
 
 private struct DASHRendition {
-    let url: URL?; let initialization: DASHByteRange?; let segments: [DASHSegment]; let localData: Data?; let duration: Double
+    let url: URL?
+    let initialization: DASHByteRange?
+    let segments: [DASHSegment]
+    let localData: Data?
+    let duration: Double
+    var initializationData: Data?
+
+    func prefetch(prefix: String, into server: LoopbackHTTPServer, time: TimeInterval?) {
+        let target = max(time ?? 0, 0)
+        guard let url, let index = segments.firstIndex(where: {
+            $0.start <= target && target < $0.start + $0.duration
+        }) else { return }
+        let range = segments[index].range
+        guard range.end - range.start < 8 * 1024 * 1024 else { return }
+        server.prefetch(path: "/media/\(prefix)/\(index).m4s", url: url, range: range)
+    }
+
     static func local(data: Data, duration: Double) -> DASHRendition { DASHRendition(
         url: nil,
         initialization: nil,
@@ -1144,7 +1176,12 @@ private struct DASHRendition {
             server.add(path: "/media/\(prefix)/0.m4s", route: .local(localData)); return
         }
         guard let url, let initialization else { return }
-        server.add(path: "/media/\(prefix)/init.mp4", route: .remote(url, initialization, 0))
+        let initPath = "/media/\(prefix)/init.mp4"
+        if let initializationData {
+            server.add(path: initPath, route: .local(initializationData))
+        } else {
+            server.add(path: initPath, route: .remote(url, initialization, 0))
+        }
         for (index, segment) in segments.enumerated() {
             server.add(
                 path: "/media/\(prefix)/\(index).m4s",
@@ -1221,6 +1258,9 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
     private let listener: NWListener; private let queue =
         DispatchQueue(label: "pilipod.avplayer.hls"); private let headers: [String: String]
     private let metrics: HLSBridgeMetrics
+    // One connection pool for the index, startup requests and subsequent media.
+    private let mediaPool = MediaRequestPool()
+    private var prefetched: [String: Task<Data, Error>] = [:]
     private var routes: [String: Route] =
         [:]; private var connections: [ObjectIdentifier: NWConnection] = [:]
     init(headers: [String: String]) throws {
@@ -1245,23 +1285,87 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
         throw lastError ?? DASHBridgeError.unsupported
     }
 
+    private func request(url: URL, range: DASHByteRange) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue(range.header, forHTTPHeaderField: "Range")
+        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+        return request
+    }
+
+    func fetchIndex(url: URL, range: DASHByteRange, combined: Bool = false) async throws -> Data {
+        var request = request(url: url, range: range)
+        request.timeoutInterval = 15
+        let loader = RemoteRangeLoader(requiredRange: combined ? range : nil) { _ in }
+        // Neither track can be installed if index preparation is cancelled.
+        return try await withTaskCancellationHandler {
+            try await loader.load(request, pool: mediaPool)
+        } onCancel: {
+            self.mediaPool.stop()
+        }
+    }
+
+    // Set up before listening. Only the server queue consumes these entries.
+    func prefetch(path: String, url: URL, range: DASHByteRange) {
+        let request = request(url: url, range: range)
+        prefetched[path] = Task(priority: .userInitiated) { [mediaPool, metrics] in
+            try await Self.loadMedia(
+                request,
+                pool: mediaPool,
+                metrics: metrics,
+                requiredRange: range
+            )
+        }
+    }
+
+    private static func loadMedia(
+        _ request: URLRequest, pool: MediaRequestPool, metrics: HLSBridgeMetrics,
+        requiredRange: DASHByteRange? = nil
+    ) async throws -> Data {
+        metrics.beginRequest()
+        do {
+            let loader = RemoteRangeLoader(requiredRange: requiredRange) {
+                metrics.record(bytes: $0)
+            }
+            let data = try await loader.load(request, pool: pool)
+            metrics.finishRequest(success: true)
+            return data
+        } catch {
+            metrics.finishRequest(success: false)
+            throw error
+        }
+    }
+
     func add(path: String, route: Route) { routes[path] = route }
     var diagnostics: HLSBridgeDiagnostics { metrics.snapshot(isActive: true) }
-    func start() async throws { try await withCheckedThrowingContinuation { continuation in
-        var resumed = false; listener
-            .stateUpdateHandler = { state in
-                if resumed { return }; switch state {
-                case .ready: resumed = true; continuation
-                    .resume(); case let .failed(error): resumed = true; continuation
-                    .resume(throwing: error); default: break
+    func start() async throws {
+        if !prefetched.isEmpty {
+            // AVPlayer may choose a different segment when restoring a saved position.
+            queue.asyncAfter(deadline: .now() + 15) { [weak self] in
+                self?.prefetched.removeAll()
+            }
+        }
+        try await withCheckedThrowingContinuation { continuation in
+            var resumed = false
+            listener.stateUpdateHandler = { state in
+                guard !resumed else { return }
+                switch state {
+                case .ready:
+                    resumed = true
+                    continuation.resume()
+                case let .failed(error):
+                    resumed = true
+                    continuation.resume(throwing: error)
+                default:
+                    break
                 }
-            }; listener
-            .newConnectionHandler = { [weak self] in self?.accept($0) }; listener
-            .start(queue: queue)
-    }
+            }
+            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+            listener.start(queue: queue)
+        }
     }
 
     func stop() {
+        mediaPool.stop()
         listener.cancel(); connections.values.forEach { $0.cancel() }; connections.removeAll()
     }
 
@@ -1314,15 +1418,18 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
         case let .local(payload):
             send(c, status: "200 OK", data: payload, type: "video/iso.segment")
         case let .remote(url, range, timeOffset):
-            Task { [headers, metrics] in
+            let pending = prefetched.removeValue(forKey: String(pieces[1]))
+            let request = request(url: url, range: range)
+            Task {
                 do {
-                    var request = URLRequest(url: url)
-                    request.setValue(range.header, forHTTPHeaderField: "Range")
-                    headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-                    metrics.beginRequest()
-                    let payload = try await RemoteRangeLoader { metrics.record(bytes: $0) }
-                        .load(request)
-                    metrics.finishRequest(success: true)
+                    let payload: Data
+                    if let pending, let cached = try? await pending.value {
+                        payload = cached
+                    } else {
+                        payload = try await Self.loadMedia(
+                            request, pool: self.mediaPool, metrics: self.metrics
+                        )
+                    }
                     self.queue.async {
                         self.send(
                             c,
@@ -1332,7 +1439,6 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
                         )
                     }
                 } catch {
-                    metrics.finishRequest(success: false)
                     self.queue.async { self.send(
                         c,
                         status: "502 Bad Gateway",
@@ -1433,32 +1539,62 @@ private final class HLSBridgeMetrics: @unchecked Sendable {
     }
 }
 
+/// Serialize task creation with shutdown. A cancelled prefetch can otherwise
+/// race a fallback request on a session that has already been invalidated.
+private final class MediaRequestPool: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: URLSession?
+    private var stopped = false
+
+    func start(_ request: URLRequest, delegate: URLSessionDataDelegate) throws {
+        try lock.withLock {
+            guard !stopped else { throw CancellationError() }
+            let activeSession: URLSession
+            if let session {
+                activeSession = session
+            } else {
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+                activeSession = URLSession(configuration: configuration)
+                session = activeSession
+            }
+            let task = activeSession.dataTask(with: request)
+            task.delegate = delegate
+            task.resume()
+        }
+    }
+
+    func stop() {
+        lock.withLock {
+            stopped = true
+            session?.invalidateAndCancel()
+            session = nil
+        }
+    }
+}
+
 private final class RemoteRangeLoader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let onBytesReceived: @Sendable (Int) -> Void
-    private let delegateQueue: OperationQueue
-    private var session: URLSession?
     private var continuation: CheckedContinuation<Data, Error>?
     private var payload = Data()
 
-    init(onBytesReceived: @escaping @Sendable (Int) -> Void) {
+    private let requiredRange: DASHByteRange?
+
+    init(requiredRange: DASHByteRange? = nil, onBytesReceived: @escaping @Sendable (Int) -> Void) {
+        self.requiredRange = requiredRange
         self.onBytesReceived = onBytesReceived
-        delegateQueue = OperationQueue()
-        delegateQueue.maxConcurrentOperationCount = 1
         super.init()
     }
 
-    func load(_ request: URLRequest) async throws -> Data {
+    func load(_ request: URLRequest, pool: MediaRequestPool) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-            let session = URLSession(
-                configuration: configuration,
-                delegate: self,
-                delegateQueue: delegateQueue
-            )
-            self.session = session
-            session.dataTask(with: request).resume()
+            do {
+                try pool.start(request, delegate: self)
+            } catch {
+                self.continuation = nil
+                continuation.resume(throwing: error)
+            }
         }
     }
 
@@ -1474,6 +1610,16 @@ private final class RemoteRangeLoader: NSObject, URLSessionDataDelegate, @unchec
             completionHandler(.cancel)
             return
         }
+        if let range = requiredRange {
+            // Reject a full-file response before downloading its body.
+            guard http.statusCode == 206,
+                  http.value(forHTTPHeaderField: "Content-Range")?
+                  .hasPrefix("bytes \(range.start)-\(range.end)/") == true
+            else {
+                completionHandler(.cancel)
+                return
+            }
+        }
         completionHandler(.allow)
     }
 
@@ -1485,10 +1631,10 @@ private final class RemoteRangeLoader: NSObject, URLSessionDataDelegate, @unchec
     func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: Error?) {
         let continuation = continuation
         self.continuation = nil
-        session?.invalidateAndCancel()
-        session = nil
         if let error {
             continuation?.resume(throwing: error)
+        } else if let range = requiredRange, payload.count != Int(range.end - range.start + 1) {
+            continuation?.resume(throwing: DASHBridgeError.invalidRange)
         } else {
             continuation?.resume(returning: payload)
         }

@@ -194,6 +194,7 @@ struct VideoDetailPage: View {
 #endif
 
     let video: VideoItem
+    let preload: VideoDetailPreload?
     let namespace: Namespace.ID
     let onBack: () -> Void
     private let maxHorizontalSeekOffset: TimeInterval = 50
@@ -327,7 +328,11 @@ struct VideoDetailPage: View {
         return min(size.width / aspectRatio, size.width * (4.0 / 3.0))
     }
 
-    init(video: VideoItem, namespace: Namespace.ID, onBack: @escaping () -> Void) {
+    init(
+        video: VideoItem, preload: VideoDetailPreload? = nil,
+        namespace: Namespace.ID, onBack: @escaping () -> Void
+    ) {
+        self.preload = preload
         self.video = video
         self.namespace = namespace
         self.onBack = onBack
@@ -355,6 +360,8 @@ struct VideoDetailPage: View {
                         VideoDetailPlayerSurfaceView(
                             stream: stream,
                             player: player,
+                            startupCover: player.startupDiagnostics === viewModel.initialStartup
+                                ? video.cover : nil,
                             playerViewID: bindableViewModel.currentPlayerViewID,
                             containerSize: geo.size,
                             inlineHeight: inlineHeight,
@@ -834,7 +841,7 @@ struct VideoDetailPage: View {
 #if canImport(UIKit)
             configureAudioSessionHandlers()
 #endif
-            await bindableViewModel.loadVideoData()
+            await bindableViewModel.loadVideoData(preload: preload)
             refreshCachedIntroDescription()
             ensureSponsorSegmentsLoadedIfNeeded()
 #if canImport(UIKit)

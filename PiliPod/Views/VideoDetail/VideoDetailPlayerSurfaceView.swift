@@ -23,6 +23,7 @@ struct VideoDetailPlayerSurfaceView: View {
 
     let stream: DashStream
     let player: PlaybackSession
+    let startupCover: String?
     let playerViewID: String
     let containerSize: CGSize
     let inlineHeight: CGFloat
@@ -171,6 +172,21 @@ struct VideoDetailPlayerSurfaceView: View {
                     alignment: .center
                 )
 
+            ZStack {
+                if waitingForFirstFrame, let startupCover {
+                    CachedAsyncImage(url: URL(string: startupCover)) { phase in
+                        if case let .success(image) = phase {
+                            image.resizable().scaledToFill()
+                        }
+                    }
+                    .frame(width: playerWidth, height: playerHeight)
+                    .clipped()
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: waitingForFirstFrame)
+            .allowsHitTesting(false)
+
             gestureOverlay
             danmakuOverlay
             subtitleOverlay
@@ -314,9 +330,14 @@ struct VideoDetailPlayerSurfaceView: View {
         .allowsHitTesting(false)
     }
 
+    private var waitingForFirstFrame: Bool {
+        guard startupCover != nil, let startup = player.startupDiagnostics else { return false }
+        return startup.firstFrameTime == nil && !startup.failed
+    }
+
     private var loadingOverlay: some View {
         PlayerLoadingOverlay(
-            isVisible: playerUISnapshot.isBuffering,
+            isVisible: waitingForFirstFrame || playerUISnapshot.isBuffering,
             speedBytesPerSecond: playerUISnapshot.loadingSpeedBytesPerSecond
         )
         .allowsHitTesting(false)

@@ -8,8 +8,40 @@
 import Foundation
 import Observation
 
+/// Owned by the navigation entry. Only fetch metadata until the detail page takes over.
+final class VideoDetailPreload {
+    let video: VideoItem
+    let startup: PlaybackStartupDiagnostics
+    let result: Task<(OfflineCachePlayableAsset?, VideoDetailData), Error>
+
+    @MainActor
+    init(video: VideoItem) {
+        self.video = video
+        let diagnostics = PlaybackStartupDiagnostics()
+        startup = diagnostics
+        diagnostics.mark("点击视频卡片")
+        result = Task.detached(priority: .userInitiated) {
+            try await Self.fetch(bvid: video.bvid, cid: video.cid ?? 0, startup: diagnostics)
+        }
+    }
+
+    static func fetch(
+        bvid: String, cid: Int, startup: PlaybackStartupDiagnostics
+    ) async throws -> (OfflineCachePlayableAsset?, VideoDetailData) {
+        try Task.checkCancellation()
+        let cached = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: cid > 0 ? cid : nil)
+        await startup.mark("离线缓存检查完成")
+        if let cached { return (cached, cached.detail) }
+        try Task.checkCancellation()
+        return try (nil, await BiliAPI.shared.fetchVideoDetail(bvid: bvid))
+    }
+
+    deinit { result.cancel() }
+}
+
 @Observable
 class VideoDetailViewModel {
+    private(set) var initialStartup: PlaybackStartupDiagnostics?
     var videoDetail: VideoDetailData?
     var dashStream: DashStream?
     var player: PlaybackSession?
@@ -143,11 +175,12 @@ class VideoDetailViewModel {
 
     // MARK: - Load Video Data
 
-    func loadVideoData() async {
+    func loadVideoData(preload: VideoDetailPreload? = nil) async {
         guard videoDetail == nil, !isLoading else { return }
         isLoading = true
         let startup = await MainActor.run {
-            let diagnostics = PlaybackStartupDiagnostics()
+            let diagnostics = preload?.startup ?? PlaybackStartupDiagnostics()
+            self.initialStartup = diagnostics
             diagnostics.mark("开始加载视频")
             return diagnostics
         }
@@ -201,21 +234,17 @@ class VideoDetailViewModel {
         videoShotWarmTask?.cancel()
         videoShotWarmTask = nil
 
-        let preferredCachedAsset = OfflineCacheStorage.loadPlayableAsset(
-            bvid: bvid,
-            cid: cid > 0 ? cid : nil
-        )
-
-        await startup.mark("离线缓存检查完成")
-
         do {
-            // 获取视频详情
+            let preferredCachedAsset: OfflineCachePlayableAsset?
             let detail: VideoDetailData
-            if let preferredCachedAsset {
-                detail = preferredCachedAsset.detail
+            if let preload {
+                (preferredCachedAsset, detail) = try await preload.result.value
             } else {
-                detail = try await BiliAPI.shared.fetchVideoDetail(bvid: bvid)
+                (preferredCachedAsset, detail) = try await VideoDetailPreload.fetch(
+                    bvid: bvid, cid: cid, startup: startup
+                )
             }
+            try Task.checkCancellation()
             await startup.mark("视频详情加载完成")
             await MainActor.run {
                 self.videoDetail = detail

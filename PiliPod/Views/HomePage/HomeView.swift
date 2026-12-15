@@ -33,6 +33,7 @@ struct HomeView: View {
 
     @State private var selectedTab: HomeTab = .recommended
     @State private var selectedVideo: VideoItem?
+    @State private var videoPreload: VideoDetailPreload?
     @State private var isSearchViewPresented = false
     @State private var isMessageViewPresented = false
     @State private var isHomeVisible = false
@@ -150,10 +151,14 @@ struct HomeView: View {
             .onDisappear {
                 isHomeVisible = false
             }
+            .onChange(of: selectedVideo) { _, video in
+                if video == nil { videoPreload = nil }
+            }
             .navigationDestination(item: $selectedVideo) { video in
                 if #available(iOS 18.0, *) {
                     VideoDetailPage(
                         video: video,
+                        preload: videoPreload?.video == video ? videoPreload : nil,
                         namespace: videoHeroNamespace,
                         onBack: { selectedVideo = nil }
                     )
@@ -163,6 +168,7 @@ struct HomeView: View {
                 } else {
                     VideoDetailPage(
                         video: video,
+                        preload: videoPreload?.video == video ? videoPreload : nil,
                         namespace: videoHeroNamespace,
                         onBack: { selectedVideo = nil }
                     )
@@ -209,6 +215,11 @@ struct HomeView: View {
                 selectedTab = .live
             }
         }
+    }
+
+    private func openVideo(_ video: VideoItem) {
+        videoPreload = VideoDetailPreload(video: video)
+        selectedVideo = video
     }
 
     private var unreadBadgeText: String {
@@ -258,7 +269,7 @@ struct HomeView: View {
         } else if tab == .popular {
             PopularVideosPage(
                 namespace: videoHeroNamespace,
-                onSelectVideo: { selectedVideo = $0 }
+                onSelectVideo: { openVideo($0) }
             )
         } else {
             recommendationContent(videoCardWidth: videoCardWidth)
@@ -275,7 +286,7 @@ struct HomeView: View {
                 video: videoItem,
                 namespace: videoHeroNamespace,
                 thumbnailWidth: videoCardWidth,
-                onTap: { selectedVideo = videoItem }
+                onTap: { openVideo(videoItem) }
             )
         case let .live(liveModel):
             LiveCardView(model: liveModel, cardWidth: videoCardWidth)
@@ -346,7 +357,7 @@ struct HomeView: View {
                                     video: video,
                                     namespace: videoHeroNamespace,
                                     thumbnailWidth: videoCardWidth,
-                                    onTap: { selectedVideo = video }
+                                    onTap: { openVideo(video) }
                                 )
                                 .onAppear {
                                     if video.id == section.videos.last?.id {

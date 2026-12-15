@@ -3321,6 +3321,23 @@
         }
       }
     },
+    "点击视频卡片" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video card tapped"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画カードをタップ"
+          }
+        }
+      }
+    },
     "开始加载视频" : {
       "extractionState" : "manual",
       "localizations" : {
