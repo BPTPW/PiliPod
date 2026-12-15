@@ -335,19 +335,14 @@ struct IntroTabContentView: View, Equatable {
                 {
                     Divider()
 
-                    HStack(spacing: 10) {
-                        if model.relatedIsLoading {
-                            ProgressView()
-                                .controlSize(.small)
+                    if model.relatedIsLoading {
+                        LazyVStack(spacing: 12) {
+                            ForEach(0 ..< 6, id: \.self) { _ in
+                                VideoCardSingleSkeletonView()
+                            }
                         }
-
-                        Spacer()
-                    }
-
-                    if let error = model.relatedError,
-                       !model.relatedIsLoading,
-                       model.relatedVideos.isEmpty
-                    {
+                        .padding(.top, 8)
+                    } else if let error = model.relatedError, model.relatedVideos.isEmpty {
                         Text(error)
                             .font(.footnote)
                             .foregroundStyle(.secondary)

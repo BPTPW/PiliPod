@@ -27,26 +27,38 @@ struct VideoCardSkeletonView: View {
             }
             .padding(10)
         }
-        .background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                }
-        )
-        .shadow(color: .black.opacity(0.10), radius: 18, y: 10)
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
         .frame(width: thumbnailWidth, alignment: .leading)
-        .shimmering()
-        .accessibilityHidden(true)
+        .videoCardSkeletonStyle()
     }
+}
 
-    private func placeholderBar(width: CGFloat, height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-            .fill(Color(.systemGray5))
-            .frame(width: max(width, 0), height: height)
+struct VideoCardSingleSkeletonView: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.systemGray5))
+                .frame(width: 140, height: 88)
+
+            GeometryReader { proxy in
+                VStack(alignment: .leading, spacing: 8) {
+                    placeholderBar(width: proxy.size.width, height: 14)
+                    placeholderBar(width: proxy.size.width * 0.75, height: 14)
+                    Spacer(minLength: 0)
+                    placeholderBar(width: proxy.size.width * 0.6, height: 11)
+                    placeholderBar(width: proxy.size.width * 0.45, height: 11)
+                }
+            }
+        }
+        .frame(height: 88)
+        .padding(10)
+        .videoCardSkeletonStyle()
     }
+}
+
+private func placeholderBar(width: CGFloat, height: CGFloat) -> some View {
+    RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+        .fill(Color(.systemGray5))
+        .frame(width: max(width, 0), height: height)
 }
 
 private struct ShimmerModifier: ViewModifier {
@@ -85,8 +97,21 @@ private struct ShimmerModifier: ViewModifier {
 }
 
 private extension View {
-    func shimmering() -> some View {
-        modifier(ShimmerModifier())
+    func videoCardSkeletonStyle() -> some View {
+        let cornerRadius: CGFloat = 18
+        return self
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                    }
+            )
+            .shadow(color: .black.opacity(0.10), radius: 18, y: 10)
+            .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+            .modifier(ShimmerModifier())
+            .accessibilityHidden(true)
     }
 }
 
