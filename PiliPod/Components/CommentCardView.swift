@@ -44,9 +44,14 @@ struct CommentCardView: View {
                 avatar
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(comment.username)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.vipNickname(comment.nicknameColor))
+                    HStack(spacing: 6) {
+                        Text(comment.username)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.vipNickname(comment.nicknameColor))
+                        if let level = comment.level {
+                            UserLevelBadge(level: level, isComment: true)
+                        }
+                    }
 
                     Text("\(comment.timeText) · \(comment.ipLocation)")
                         .font(.caption)
@@ -274,6 +279,7 @@ struct CommentItem: Identifiable {
     let rpid: Int
     let username: String
     var nicknameColor: String? = nil
+    var level: Int? = nil
     let timeText: String
     let ipLocation: String
     let content: String

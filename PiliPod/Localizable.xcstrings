@@ -788,6 +788,22 @@
         }
       }
     },
+    "Lv %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lv %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lv %lld"
+          }
+        }
+      }
+    },
     "P%lld" : {
       "localizations" : {
         "en" : {
@@ -4777,6 +4793,22 @@
         }
       }
     },
+    "标准" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準"
+          }
+        }
+      }
+    },
     "步骤 %lld/%lld" : {
       "localizations" : {
         "en" : {
@@ -5339,6 +5371,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ログインデータ"
+          }
+        }
+      }
+    },
+    "用户等级样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User Level Style"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザーレベルの表示スタイル"
           }
         }
       }
@@ -6048,6 +6096,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フォロワー"
+          }
+        }
+      }
+    },
+    "简约" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simple"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シンプル"
           }
         }
       }

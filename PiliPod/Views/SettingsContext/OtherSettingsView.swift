@@ -1,10 +1,18 @@
 import SwiftUI
 
 struct OtherSettingsView: View {
+    @AppStorage(UserLevelStyle.storageKey) private var levelStyle = UserLevelStyle.standard
     @State private var settings = SponsorBlockSettingsStore.load()
 
     var body: some View {
         Form {
+            Section {
+                Picker("用户等级样式", selection: $levelStyle) {
+                    Text("标准").tag(UserLevelStyle.standard)
+                    Text("简约").tag(UserLevelStyle.simple)
+                }
+            }
+
             Section {
                 Toggle("空降助手", isOn: $settings.isEnabled)
                     .tint(Color("BiliPink"))

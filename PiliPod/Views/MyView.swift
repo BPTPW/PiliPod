@@ -107,10 +107,13 @@ struct MyView: View {
                     .clipShape(Circle())
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(user.name)
-                            .font(.title3)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color.vipNickname(user.nicknameColor))
+                        HStack(spacing: 6) {
+                            Text(user.name)
+                                .font(.title3)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Color.vipNickname(user.nicknameColor))
+                            UserLevelBadge(level: user.levelInfo.currentLevel)
+                        }
 
                         HStack(spacing: 12) {
                             Text("硬币 \(formattedMoney(user.money))")

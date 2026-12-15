@@ -239,6 +239,7 @@ struct VideoCommentsTabView: View {
                     rpid: root.rpid,
                     username: root.username,
                     nicknameColor: root.nicknameColor,
+                    level: root.level,
                     timeText: root.timeText,
                     ipLocation: root.ipLocation,
                     content: root.content,
@@ -490,6 +491,13 @@ struct VideoCommentsTabView: View {
             )
         }
 
+        let level: Int?
+        if reply.memberV2.hasBasic {
+            level = Int(exactly: reply.memberV2.basic.level)
+        } else {
+            level = reply.hasMember ? Int(exactly: reply.member.level) : nil
+        }
+
         let vip = reply.memberV2.vip
         let nicknameColor: String?
         if reply.memberV2.hasVip, !vip.nicknameColor.isEmpty {
@@ -505,6 +513,7 @@ struct VideoCommentsTabView: View {
             rpid: Int(reply.id),
             username: reply.member.name.isEmpty ? "匿名用户" : reply.member.name,
             nicknameColor: nicknameColor,
+            level: level,
             timeText: formatTimestamp(reply.ctime),
             ipLocation: IPLocation.displayName(reply.replyControl.location),
             content: reply.content.message,

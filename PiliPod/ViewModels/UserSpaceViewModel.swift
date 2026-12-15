@@ -179,6 +179,7 @@ final class UserSpaceViewModel: ObservableObject {
         return url
     }
 
+    var level: Int? { data?.card?.levelInfo?.currentLevel }
     var displayName: String { data?.card?.name ?? "用户名称" }
     var signature: String {
         data?.card?.sign?.isEmpty == false ? data?.card?.sign ?? "" : "这个人很神秘，什么都没有写。"

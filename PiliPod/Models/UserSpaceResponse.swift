@@ -34,6 +34,15 @@ struct UserSpaceCard: Codable {
         let vipStatus: Int?
     }
 
+    struct LevelInfo: Codable {
+        let currentLevel: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case currentLevel = "current_level"
+        }
+    }
+
+    let levelInfo: LevelInfo?
     let vip: VIP?
     let mid: String?
     let name: String?
@@ -46,6 +55,7 @@ struct UserSpaceCard: Codable {
     let spaceTag: [UserSpaceTag]?
 
     enum CodingKeys: String, CodingKey {
+        case levelInfo = "level_info"
         case vip
         case mid
         case name

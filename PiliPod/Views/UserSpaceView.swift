@@ -236,6 +236,10 @@ struct UserSpaceView: View {
                 .fontWeight(.bold)
                 .foregroundStyle(Color.vipNickname(viewModel.nicknameColor))
 
+            if let level = viewModel.level {
+                UserLevelBadge(level: level)
+            }
+
             Text(viewModel.signature)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
