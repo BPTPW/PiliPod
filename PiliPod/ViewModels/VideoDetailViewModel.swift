@@ -33,6 +33,7 @@ class VideoDetailViewModel {
 
     var ownerFollowerCount: Int?
     var ownerArchiveCount: Int?
+    private(set) var creatorNicknameColors: [Int: String] = [:]
     private(set) var creatorFollowing: [Int: Bool] = [:]
     private(set) var pendingCreatorFollows: Set<Int> = []
     var danmakuSegmentIndex = 1
@@ -160,6 +161,7 @@ class VideoDetailViewModel {
         videoPagesIsLoading = false
         ownerFollowerCount = nil
         ownerArchiveCount = nil
+        creatorNicknameColors = [:]
         creatorFollowing = [:]
         pendingCreatorFollows = []
         danmakuSegmentIndex = 1
@@ -1227,6 +1229,9 @@ class VideoDetailViewModel {
         do {
             let stats = try await BiliAPI.shared.fetchUserCardStats(mid: mid)
             guard !Task.isCancelled, creatorFollowing[mid] == nil else { return }
+            if let vip = stats.card?.vip, vip.status == 1 {
+                creatorNicknameColors[mid] = vip.nicknameColor
+            }
             creatorFollowing[mid] = stats.following
             if mid == videoDetail?.owner.mid {
                 ownerFollowerCount = stats.follower

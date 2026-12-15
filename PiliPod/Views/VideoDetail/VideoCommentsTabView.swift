@@ -238,6 +238,7 @@ struct VideoCommentsTabView: View {
                     mid: root.mid,
                     rpid: root.rpid,
                     username: root.username,
+                    nicknameColor: root.nicknameColor,
                     timeText: root.timeText,
                     ipLocation: root.ipLocation,
                     content: root.content,
@@ -489,12 +490,21 @@ struct VideoCommentsTabView: View {
             )
         }
 
+        let vip = reply.memberV2.vip
+        let nicknameColor: String?
+        if reply.memberV2.hasVip, !vip.nicknameColor.isEmpty {
+            nicknameColor = vip.status == 1 ? vip.nicknameColor : nil
+        } else {
+            nicknameColor = reply.member.vipStatus == 1 ? reply.member.vipNicknameColor : nil
+        }
+
         return CommentItem(
             avatarURL: reply.member.face
                 .isEmpty ? nil : normalizedHTTPSURLString(reply.member.face),
             mid: Int(reply.mid),
             rpid: Int(reply.id),
             username: reply.member.name.isEmpty ? "匿名用户" : reply.member.name,
+            nicknameColor: nicknameColor,
             timeText: formatTimestamp(reply.ctime),
             ipLocation: IPLocation.displayName(reply.replyControl.location),
             content: reply.content.message,

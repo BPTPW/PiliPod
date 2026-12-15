@@ -8,11 +8,17 @@
 import Foundation
 
 struct UserCardStats: Codable, Sendable {
+    struct Card: Codable, Sendable {
+        let vip: VIPInfo?
+    }
+
+    let card: Card?
     let follower: Int
     let archiveCount: Int
     let following: Bool
 
     enum CodingKeys: String, CodingKey {
+        case card
         case follower
         case archiveCount = "archive_count"
         case following

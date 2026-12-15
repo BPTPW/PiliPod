@@ -13,13 +13,33 @@ struct UserCard: Codable {
     let face: String
     let money: Double
     let levelInfo: UserLevelInfo
+    let vipStatus: Int?
+    let vipNicknameColor: String?
+    let vip: VIPInfo?
+
+    var nicknameColor: String? {
+        guard (vip?.status ?? vipStatus) == 1 else { return nil }
+        return vip?.nicknameColor ?? vipNicknameColor
+    }
 
     enum CodingKeys: String, CodingKey {
+        case vipStatus, vip
+        case vipNicknameColor = "vip_nickname_color"
         case mid
         case name = "uname"
         case face
         case money
         case levelInfo = "level_info"
+    }
+}
+
+struct VIPInfo: Codable, Sendable {
+    let status: Int?
+    let nicknameColor: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case nicknameColor = "nickname_color"
     }
 }
 

@@ -46,7 +46,7 @@ struct CommentCardView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(comment.username)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.vipNickname(comment.nicknameColor))
 
                     Text("\(comment.timeText) · \(comment.ipLocation)")
                         .font(.caption)
@@ -273,6 +273,7 @@ struct CommentItem: Identifiable {
     let mid: Int
     let rpid: Int
     let username: String
+    var nicknameColor: String? = nil
     let timeText: String
     let ipLocation: String
     let content: String

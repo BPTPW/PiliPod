@@ -74,7 +74,7 @@ struct DynamicCardView: View {
                     if let mid = item.author.mid { onAuthorTap(mid) }
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.vipNickname(item.author.nicknameColor))
                 .buttonStyle(.plain)
                 .disabled(item.author.mid == nil)
                 Text(item.author.publishTime ?? DynamicCardView
@@ -230,7 +230,10 @@ struct DynamicCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(original.author.name.isEmpty ? "原动态不可用" : "@\(original.author.name)")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.vipNickname(
+                    original.author.nicknameColor,
+                    fallback: .secondary
+                ))
             if let title = original.title, !title.isEmpty {
                 Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.primary)
             }

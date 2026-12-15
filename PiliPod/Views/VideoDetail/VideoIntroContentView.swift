@@ -12,6 +12,7 @@ struct IntroTabDisplayModel: Equatable {
     let ownerFollowerCount: Int?
     let ownerArchiveCount: Int?
     let creators: [VideoOwner]
+    let creatorNicknameColors: [Int: String]
     let creatorFollowing: [Int: Bool]
     let pendingCreatorFollows: Set<Int>
 
@@ -136,7 +137,8 @@ struct IntroTabContentView: View, Equatable {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(creator.name)
                         .font(.subheadline)
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(Color
+                            .vipNickname(model.creatorNicknameColors[creator.mid]))
                     if creator.mid == model.ownerMid {
                         Text("UP主")
                     } else if let role = creator.title {
@@ -166,7 +168,8 @@ struct IntroTabContentView: View, Equatable {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.ownerName)
                         .font(.subheadline)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(Color
+                            .vipNickname(model.creatorNicknameColors[model.ownerMid]))
                     if let follower = model.ownerFollowerCount,
                        let archiveCount = model.ownerArchiveCount
                     {

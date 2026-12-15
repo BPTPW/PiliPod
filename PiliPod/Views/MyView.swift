@@ -110,7 +110,7 @@ struct MyView: View {
                         Text(user.name)
                             .font(.title3)
                             .fontWeight(.semibold)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.vipNickname(user.nicknameColor))
 
                         HStack(spacing: 12) {
                             Text("硬币 \(formattedMoney(user.money))")

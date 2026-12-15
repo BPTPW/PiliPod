@@ -1264,6 +1264,7 @@ struct VideoDetailPage: View {
             ownerFollowerCount: viewModel.ownerFollowerCount,
             ownerArchiveCount: viewModel.ownerArchiveCount,
             creators: detail.creators,
+            creatorNicknameColors: viewModel.creatorNicknameColors,
             creatorFollowing: viewModel.creatorFollowing,
             pendingCreatorFollows: viewModel.pendingCreatorFollows,
             fullSegmentBanner: fullSegmentBanner?.text,

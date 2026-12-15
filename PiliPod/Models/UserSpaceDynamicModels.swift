@@ -90,6 +90,7 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
     struct Author: Hashable {
         let mid: Int?
         let name: String
+        let nicknameColor: String?
         let faceURL: String?
         let publishTime: String?
         let publishTimestamp: Int?
@@ -169,6 +170,7 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
         guard let object = raw.objectValue else { return nil }
         let modules = object["modules"]?.objectValue ?? [:]
         let authorValue = modules["module_author"]?.objectValue ?? [:]
+        let vip = authorValue["vip"]?.objectValue
         let dynamic = modules["module_dynamic"]?.objectValue ?? [:]
         let basic = object["basic"]?.objectValue ?? [:]
         let identifier = object.string("id_str", "id") ?? basic.string("id_str", "id")
@@ -190,6 +192,7 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
             author: Author(
                 mid: authorValue.int("mid"),
                 name: authorValue.string("name", "uname", "nickname") ?? "",
+                nicknameColor: vip?.int("status") == 1 ? vip?.string("nickname_color") : nil,
                 faceURL: normalizedURL(authorValue.string("face", "avatar")),
                 publishTime: authorValue.string("pub_time", "pubTime"),
                 publishTimestamp: authorValue.int("pub_ts", "pubTs")
