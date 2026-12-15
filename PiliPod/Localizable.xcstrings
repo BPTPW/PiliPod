@@ -2326,6 +2326,22 @@
         }
       }
     },
+    "发送消息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send message"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージを送信"
+          }
+        }
+      }
+    },
     "发送验证码" : {
       "localizations" : {
         "en" : {

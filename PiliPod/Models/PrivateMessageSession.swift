@@ -206,6 +206,16 @@ struct PrivateMessageRESTMessagesData: Decodable, Sendable {
     }
 }
 
+struct PrivateMessageSendResult: Decodable {
+    let messageKey: UInt64?
+    let content: String?
+
+    enum CodingKeys: String, CodingKey {
+        case messageKey = "msg_key"
+        case content = "msg_content"
+    }
+}
+
 struct PrivateMessageRESTDetailMessage: Decodable, Sendable {
     let senderUID: UInt64
     let receiverType: Int

@@ -67,7 +67,10 @@ class BiliAPI {
         components.queryItems = parameters.map {
             URLQueryItem(name: $0.key, value: $0.value)
         }
-        request.httpBody = components.percentEncodedQuery?.data(using: .utf8)
+        // Form decoders interpret a literal plus as a space.
+        request.httpBody = components.percentEncodedQuery?
+            .replacingOccurrences(of: "+", with: "%2B")
+            .data(using: .utf8)
         return request
     }
 
@@ -238,6 +241,74 @@ class BiliAPI {
             throw APIError.businessError(code: decoded.code, message: decoded.message)
         }
         return decoded.data?.messages.map(\.protobufMessage) ?? []
+    }
+
+    func sendPrivateMessage(_ text: String, to session: PrivateMessageSession) async throws
+        -> Bilibili_Im_Type_Msg
+    {
+        guard let cookies = LoginSession.shared.cookies,
+              let sender = UInt64(cookies.DedeUserID), sender > 0
+        else { throw APIError.responseError(-101) }
+        guard !cookies.bili_jct.isEmpty else { throw APIError.responseError(-111) }
+
+        let deviceID = UUID().uuidString
+        var components = URLComponents(
+            string: "https://api.vc.bilibili.com/web_im/v1/web_im/send_msg"
+        )
+        components?.queryItems = [
+            URLQueryItem(name: "w_sender_uid", value: String(sender)),
+            URLQueryItem(name: "w_receiver_id", value: String(session.talkerID)),
+            URLQueryItem(name: "w_dev_id", value: deviceID),
+        ]
+        guard let url = components?.url else { throw APIError.invalidURL }
+        let signedURL = try await BiliWbiSigner.shared.sign(url: url)
+        guard LoginSession.shared.cookies?.DedeUserID == cookies.DedeUserID else {
+            throw APIError.responseError(-101)
+        }
+
+        let timestamp = UInt64(Date.now.timeIntervalSince1970)
+        let content = try String(decoding: JSONEncoder().encode(["content": text]), as: UTF8.self)
+        guard var request = makePostFormRequest(
+            urlString: signedURL.absoluteString,
+            parameters: [
+                "msg[sender_uid]": String(sender),
+                "msg[receiver_id]": String(session.talkerID),
+                "msg[receiver_type]": String(session.sessionType),
+                "msg[msg_type]": "1",
+                "msg[dev_id]": deviceID,
+                "msg[timestamp]": String(timestamp),
+                "msg[content]": content,
+                "msg[new_face_version]": "1",
+                "csrf": cookies.bili_jct,
+                "csrf_token": cookies.bili_jct,
+                "mobi_app": "web",
+                "build": "0",
+            ]
+        ) else { throw APIError.invalidURL }
+        request.setValue("https://message.bilibili.com/", forHTTPHeaderField: "Referer")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200 ... 299).contains(httpResponse.statusCode)
+        else { throw APIError.requestFailed }
+        let decoded = try JSONDecoder().decode(
+            DecodableAPIResponse<PrivateMessageSendResult>.self, from: data
+        )
+        guard decoded.code == 0 else {
+            throw APIError.businessError(code: decoded.code, message: decoded.message)
+        }
+        guard let result = decoded.data, let key = result.messageKey, key != 0
+        else { throw APIError.requestFailed }
+
+        var message = Bilibili_Im_Type_Msg()
+        message.msgKey = key
+        message.senderUid = sender
+        message.receiverID = session.talkerID
+        message.receiverType = session.sessionType == 2 ? .enRecverTypeGroup : .enRecverTypePeer
+        message.msgType = .enMsgTypeText
+        message.timestamp = timestamp
+        message.content = result.content.flatMap { $0.isEmpty ? nil : $0 } ?? content
+        return message
     }
 
     private func fetchPrivateMessageUserCards(mids: [UInt64]) async throws

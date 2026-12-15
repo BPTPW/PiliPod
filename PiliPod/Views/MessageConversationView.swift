@@ -11,7 +11,14 @@ import SwiftUI
 struct MessageConversationView: View {
     let session: PrivateMessageSession
 
-    @State private var messages: [Bilibili_Im_Type_Msg] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @ScaledMetric(relativeTo: .body) private var composerHeight: CGFloat = 44
+    @State private var scrollPosition = ScrollPosition(edge: .bottom)
+    @State private var isNearBottom = true
+    @State private var isSending = false
+    @State private var sendError: String?
+    @State private var messages: [ConversationMessage] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var inputText = ""
@@ -24,12 +31,36 @@ struct MessageConversationView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            messageContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            composer
+        ScrollView {
+            LazyVStack(spacing: 4) {
+                ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                    messageRow(message, at: index)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 48)
+            .padding(.bottom, 10)
         }
+        .scrollIndicators(.hidden)
+        .scrollPosition($scrollPosition)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(isNearBottom ? .bottom : nil, for: .sizeChanges)
+        .defaultScrollAnchor(.bottom, for: .alignment)
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentSize.height - geometry.visibleRect.maxY <= 64
+        } action: { _, nearBottom in
+            isNearBottom = nearBottom
+        }
+        .onChange(of: messages.last?.id) { previous, _ in
+            guard let last = messages.last,
+                  previous == nil || isNearBottom || last.sender == currentMID else { return }
+            withAnimation(reduceMotion || previous == nil ? nil : .easeOut(duration: 0.2)) {
+                scrollPosition.scrollTo(edge: .bottom)
+            }
+        }
+        .overlay { emptyState }
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -60,7 +91,9 @@ struct MessageConversationView: View {
                 )
             }
         }
-        .task { await loadMessages() }
+        .task {
+            if isLoading { await loadMessages() }
+        }
     }
 
     private var conversationHeader: some View {
@@ -100,7 +133,7 @@ struct MessageConversationView: View {
     }
 
     @ViewBuilder
-    private var messageContent: some View {
+    private var emptyState: some View {
         if isLoading {
             ProgressView("加载消息中…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -114,103 +147,120 @@ struct MessageConversationView: View {
             }
         } else if messages.isEmpty {
             ContentUnavailableView("暂无消息", systemImage: "bubble.left.and.bubble.right")
-        } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(Array(messages.enumerated()),
-                                id: \.element.msgKey)
-                        { index, message in
-                            messageRow(message, at: index)
-                                .id(message.msgKey)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 14)
-                }
-                .scrollIndicators(.hidden)
-                .onAppear {
-                    if let last = messages.last {
-                        proxy.scrollTo(last.msgKey, anchor: .bottom)
-                    }
-                }
-            }
         }
+    }
+
+    private var outgoingBubbleColor: Color {
+        Color.biliPink.mix(with: .black, by: 0.10)
     }
 
     @ViewBuilder
-    private func messageRow(_ message: Bilibili_Im_Type_Msg, at index: Int) -> some View {
-        let isMine = message.senderUid == currentMID
-        let previousSameSender = index > 0 && messages[index - 1].senderUid == message.senderUid
-        let nextSameSender = index + 1 < messages.count && messages[index + 1].senderUid == message
-            .senderUid
+    private func messageRow(_ message: ConversationMessage, at index: Int) -> some View {
+        let isMine = message.sender == currentMID
+        let previous = index > 0 ? messages[index - 1] : nil
+        let next = index + 1 < messages.count ? messages[index + 1] : nil
+        let hasPrevious = previous?.connects(to: message) == true
+        let hasNext = next.map { message.connects(to: $0) } ?? false
+        let showTime = previous?.hasGap(before: message) == true
 
-        if let card = MessageCardPayload(message: message) {
-            MessageCardView(
-                card: card,
-                heroNamespace: videoHeroNamespace,
-                onVideoTap: { selectedVideo = card.videoItem },
-                isMine: isMine,
-                isEmbedded: card.isUserVideoShare
-            )
-            .padding(.vertical, 14)
-        } else {
-            MessageBubble(
-                text: MessagePayload.text(from: message),
-                isMine: isMine,
-                isFirstInGroup: !previousSameSender,
-                isLastInGroup: !nextSameSender
-            )
+        VStack(spacing: 4) {
+            if showTime {
+                let date = Date(timeIntervalSince1970: TimeInterval(message.timestamp))
+                Text(date, format: Calendar.current.isDateInToday(date)
+                    ? .dateTime.hour().minute() : .dateTime.year().month().day().hour().minute())
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            }
+
+            switch message.content {
+            case let .card(card):
+                MessageCardView(
+                    card: card,
+                    heroNamespace: videoHeroNamespace,
+                    onVideoTap: { selectedVideo = card.videoItem },
+                    isMine: isMine,
+                    isEmbedded: card.isUserVideoShare
+                )
+            case let .text(text):
+                ChatBubble(
+                    message: text,
+                    hasPreviousMessage: hasPrevious,
+                    hasNextMessage: hasNext,
+                    side: isMine ? .right : .left,
+                    backgroundColor: isMine ? outgoingBubbleColor :
+                        Color(.secondarySystemGroupedBackground),
+                    foregroundColor: isMine ? .white : .primary
+                )
+                .padding(isMine == (layoutDirection == .leftToRight) ? .leading : .trailing, 44)
+            }
         }
+        .padding(.top, index > 0 && !hasPrevious && !showTime ? 8 : 0)
     }
 
     private var composer: some View {
-        HStack(spacing: 10) {
-            Button(action: {}) {
-                Image(systemName: "photo.badge.plus")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 38, height: 38)
+        VStack(alignment: .leading, spacing: 6) {
+            if let sendError {
+                Text(sendError)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 8)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .glassEffect(.regular.interactive(), in: .circle)
-
-            HStack {
+            HStack(alignment: .bottom, spacing: 8) {
                 TextField("消息", text: $inputText, axis: .vertical)
-                    .lineLimit(1 ... 4)
                     .font(.body)
-                    .padding(.trailing, 38)
-                    .overlay(alignment: .bottomTrailing) {
-                        if !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button(action: {}) {
-                                Image(systemName: "arrow.up")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 30, height: 30)
-                                    .background(.biliPink, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .transition(.opacity)
-                        }
-                    }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .lineLimit(1 ... 6)
+                    .padding(.leading, 14)
+                    .padding(.trailing, inputText.isEmpty ? 14 : 0)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: composerHeight)
+                    .onChange(of: inputText) { sendError = nil }
 
-            Button(action: {}) {
-                Image(systemName: "face.smiling")
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(width: 38, height: 38)
+                if !inputText.isEmpty {
+                    let size = composerHeight - 8
+                    let canSend = !isLoading && errorMessage == nil
+                        && !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Button {
+                        let submitted = inputText
+                        isSending = true
+                        Task { await send(submitted) }
+                    } label: {
+                        Group {
+                            if isSending {
+                                ProgressView().tint(.white)
+                            } else {
+                                Image(systemName: "arrow.up")
+                                    .font(.body.weight(.semibold))
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: size, height: size)
+                        .background(Color.biliPink.mix(with: .black, by: 0.28), in: Circle())
+                        .opacity(canSend || isSending ? 1 : 0.45)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSending || !canSend)
+                    .accessibilityLabel("发送消息")
+                    .padding(.trailing, 4)
+                    .padding(.bottom, 4)
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: composerHeight / 2))
         }
         .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
-        .background(.ultraThinMaterial)
+        .padding(.vertical, 8)
+    }
+
+    private func send(_ submitted: String) async {
+        sendError = nil
+        defer { isSending = false }
+        do {
+            let sent = try await BiliAPI.shared.sendPrivateMessage(submitted, to: session)
+            messages.append(ConversationMessage(sent))
+            if inputText == submitted { inputText = "" }
+        } catch {
+            sendError = error.localizedDescription
+        }
     }
 
     private func loadMessages() async {
@@ -233,6 +283,7 @@ struct MessageConversationView: View {
                     if lhs.msgSeqno == rhs.msgSeqno { return lhs.timestamp < rhs.timestamp }
                     return lhs.msgSeqno < rhs.msgSeqno
                 }
+                .map(ConversationMessage.init)
         } catch {
             errorMessage = error.localizedDescription
             ErrorLogService.record(error, context: "加载私信详情")
@@ -343,14 +394,49 @@ private struct MessageCardPayload {
         coverURL = MessagePayload.string(dictionary["cover"])
             ?? MessagePayload.string(dictionary["thumb"])
             ?? ((dictionary["image_urls"] as? [String])?.first ?? "")
-        bvid = MessagePayload.string(dictionary["bvid"])
+        bvid = kind == .video ? Self.videoID(from: dictionary, type: type) : nil
         duration = MessagePayload.int(dictionary["duration"])
             ?? MessagePayload.int(dictionary["times"])
             ?? 0
     }
 
+    private static func videoID(from payload: [String: Any], type: Int) -> String? {
+        func resolve(_ raw: String) -> String? {
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.prefix(2).lowercased() == "bv" {
+                let bvid = "BV" + value.dropFirst(2)
+                return BiliIdConverter.bv2av(bvid: bvid).isEmpty ? nil : bvid
+            }
+            let digits = value.prefix(2).lowercased() == "av" ? String(value.dropFirst(2)) : value
+            guard let aid = Int64(digits), aid > 0 else { return nil }
+            let bvid = BiliIdConverter.av2bv(aid: aid)
+            return bvid.isEmpty ? nil : bvid
+        }
+
+        // User shares carry the AV number in id, while video notifications use rid.
+        for key in ["bvid", "aid", type == 7 ? "id" : "rid"] {
+            if let value = MessagePayload.string(payload[key]), let bvid = resolve(value) {
+                return bvid
+            }
+        }
+
+        guard let rawURL = payload["url"] as? String,
+              let url = MessagePayload.url(from: rawURL) else { return nil }
+        let parts = url.pathComponents
+        if url.scheme == "bilibili", url.host == "video", parts.count > 1 {
+            return resolve(parts[1])
+        }
+        if let index = parts.firstIndex(of: "video"), index + 1 < parts.count {
+            return resolve(parts[index + 1])
+        }
+        if url.host == "b23.tv", url.lastPathComponent.lowercased().hasPrefix("bv") {
+            return resolve(url.lastPathComponent)
+        }
+        return nil
+    }
+
     var videoItem: VideoItem? {
-        guard kind == .video, let bvid else { return nil }
+        guard let bvid else { return nil }
         return VideoItem(
             bvid: bvid,
             cid: nil,
@@ -367,42 +453,35 @@ private struct MessageCardPayload {
     }
 }
 
-private struct MessageBubble: View {
-    let text: String
-    let isMine: Bool
-    let isFirstInGroup: Bool
-    let isLastInGroup: Bool
+private struct ConversationMessage: Identifiable {
+    enum Content {
+        case text(String)
+        case card(MessageCardPayload)
+    }
 
-    var body: some View {
-        HStack {
-            if isMine { Spacer(minLength: 44) }
-            Text(text)
-                .font(.body)
-                .foregroundStyle(isMine ? .white : .primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(
-                    isMine
-                        ? AnyShapeStyle(Color.biliPink)
-                        : AnyShapeStyle(Color(.systemBackground))
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(
-                            isMine ? Color.clear : Color.primary.opacity(0.08),
-                            lineWidth: 0.75
-                        )
-                }
-                .shadow(
-                    color: .black.opacity(isMine ? 0.08 : 0.1),
-                    radius: 3,
-                    y: 1
-                )
-            if !isMine { Spacer(minLength: 44) }
+    let id: UInt64
+    let sender: UInt64
+    let timestamp: UInt64
+    let content: Content
+
+    init(_ message: Bilibili_Im_Type_Msg) {
+        id = message.msgKey
+        sender = message.senderUid
+        timestamp = message.timestamp
+        if let card = MessageCardPayload(message: message) {
+            content = .card(card)
+        } else {
+            content = .text(MessagePayload.text(from: message))
         }
-        .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-        .padding(.top, isFirstInGroup ? 2 : -4)
+    }
+
+    func hasGap(before next: Self) -> Bool {
+        timestamp > 0 && next.timestamp > timestamp && next.timestamp - timestamp > 5 * 60
+    }
+
+    func connects(to next: Self) -> Bool {
+        guard case .text = content, case .text = next.content else { return false }
+        return sender == next.sender && !hasGap(before: next)
     }
 }
 
