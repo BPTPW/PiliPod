@@ -30,6 +30,11 @@ struct UserSpaceImages: Codable {
 }
 
 struct UserSpaceCard: Codable {
+    struct VIP: Codable {
+        let vipStatus: Int?
+    }
+
+    let vip: VIP?
     let mid: String?
     let name: String?
     let face: String?
@@ -41,6 +46,7 @@ struct UserSpaceCard: Codable {
     let spaceTag: [UserSpaceTag]?
 
     enum CodingKeys: String, CodingKey {
+        case vip
         case mid
         case name
         case face

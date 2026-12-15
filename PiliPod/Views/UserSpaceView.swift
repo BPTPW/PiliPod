@@ -234,6 +234,7 @@ struct UserSpaceView: View {
             Text(viewModel.displayName)
                 .font(.title3)
                 .fontWeight(.bold)
+                .foregroundStyle(Color.vipNickname(viewModel.nicknameColor))
 
             Text(viewModel.signature)
                 .font(.subheadline)

@@ -238,7 +238,9 @@ struct IntroTabContentView: View, Equatable {
 
                 Text(model.title)
                     .font(.headline)
-                    .lineLimit(2)
+                    .lineLimit(model.isExpanded ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
                     .foregroundColor(.primary)
                     .contentShape(Rectangle())
                     .onTapGesture {

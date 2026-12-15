@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class UserSpaceViewModel: ObservableObject {
     @Published var data: UserSpaceData?
+    @Published private(set) var nicknameColor: String?
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var isFollowRequesting = false
@@ -34,15 +35,25 @@ final class UserSpaceViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
+            nicknameColor = nil
             data = try await BiliAPI.shared.fetchUserSpace(mid: mid, fromViewAid: fromViewAid)
+            async let colorLoad: Void = loadNicknameColor(mid: mid)
             await refreshArchive()
             await refreshDynamics()
+            await colorLoad
             loadedMid = mid
         } catch {
             ErrorLogService.record(error, context: "加载用户空间")
             data = nil
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func loadNicknameColor(mid: Int) async {
+        guard data?.card?.vip?.vipStatus == 1 else { return }
+        let stats = try? await BiliAPI.shared.fetchUserCardStats(mid: mid)
+        guard !Task.isCancelled, let vip = stats?.card?.vip, vip.status == 1 else { return }
+        nicknameColor = vip.nicknameColor
     }
 
     func refreshDynamics() async {
