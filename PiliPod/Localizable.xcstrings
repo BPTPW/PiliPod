@@ -3805,23 +3805,6 @@
         }
       }
     },
-    "搜索视频" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search Videos"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "動画を検索"
-          }
-        }
-      }
-    },
     "播放" : {
       "localizations" : {
         "en" : {
