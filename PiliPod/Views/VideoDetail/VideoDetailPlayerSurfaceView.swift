@@ -77,6 +77,7 @@ struct VideoDetailPlayerSurfaceView: View {
     @State private var speedBoostMultiplier: Double = 2.0
     @GestureState private var isTrackingPlayerTouch = false
     @State private var speedBoostTouch: SpatialEventCollection.Event?
+    @State private var touchTriggeredSpeedBoost = false
     @State private var speedBoostTriggerTask: Task<Void, Never>?
     @State private var isHorizontalSeeking = false
     @State private var horizontalSeekBaseTime: TimeInterval = 0
@@ -263,11 +264,13 @@ struct VideoDetailPlayerSurfaceView: View {
                 .contentShape(Rectangle())
                 .frame(maxWidth: .infinity)
                 .onTapGesture {
+                    guard !touchTriggeredSpeedBoost else { return }
                     showControlsAndAutoHideIfNeeded(forceShow: false)
                 }
                 .highPriorityGesture(
                     TapGesture(count: 2)
                         .onEnded {
+                            guard !touchTriggeredSpeedBoost else { return }
                             togglePlayback()
                             showControlsAndAutoHideIfNeeded(forceShow: true)
                         }
@@ -743,15 +746,10 @@ struct VideoDetailPlayerSurfaceView: View {
                 }
 
                 guard let event = events.first(where: { $0.phase == .active }) else { return }
-                // Remember excluded or moved touches until lift so they cannot
-                // start a fresh timer when controls hide or the finger stops.
+                // A tap can resolve after lift. Only a new touch may clear the
+                // previous hold's suppression, even if boost ended immediately.
+                touchTriggeredSpeedBoost = false
                 speedBoostTouch = event
-                let playerY = event.location.y + (playerHeight - gestureHitAreaHeight) / 2
-                if controlsVisible && (isFullscreenDanmakuPanelVisible ||
-                    playerY < max(72, safeAreaInsets.top + 56) ||
-                    playerY > playerHeight - max(112, safeAreaInsets.bottom + 96)) {
-                    return
-                }
                 startSpeedBoostPress(at: event.timestamp)
             }
             .onEnded { _ in finishSpeedBoostTouch() }
@@ -790,6 +788,9 @@ struct VideoDetailPlayerSurfaceView: View {
         guard dragInteractionMode == .none else { return }
         dragInteractionMode = .speedBoost
         isSpeedBoostActive = true
+        touchTriggeredSpeedBoost = true
+        hideControlsTask?.cancel()
+        controlsVisible = false
         player.setPlaybackRate(speedBoostMultiplier)
 #if canImport(UIKit)
         let generator = UIImpactFeedbackGenerator(style: .rigid)
