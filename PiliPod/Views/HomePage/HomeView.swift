@@ -45,7 +45,7 @@ struct HomeView: View {
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 12),
     ]
     private let horizontalPadding: CGFloat = 12
     private let columnSpacing: CGFloat = 12
@@ -115,7 +115,6 @@ struct HomeView: View {
                             .regular.interactive(),
                             in: .circle
                         )
-
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -193,8 +192,11 @@ struct HomeView: View {
                 viewModel.unreadMessageCount = 0
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .manualPictureInPictureRestoreOnHome)) { notification in
-            guard let route = notification.object as? ManualPictureInPictureRoute else { return }
+        .onReceive(NotificationCenter.default
+            .publisher(for: .manualPictureInPictureRestoreOnHome))
+        { notification in
+            guard let route = notification.object as? ManualPictureInPictureRoute
+            else { return }
             switch route {
             case let .video(video):
                 selectedTab = .recommended
@@ -220,7 +222,10 @@ struct HomeView: View {
                     ForEach(tabs, id: \.self) { tab in
                         VStack(spacing: 4) {
                             Text(tab.title)
-                                .font(.system(size: 16, weight: selectedTab == tab ? .semibold : .regular))
+                                .font(.system(
+                                    size: 16,
+                                    weight: selectedTab == tab ? .semibold : .regular
+                                ))
                                 .foregroundStyle(selectedTab == tab ? .primary : .secondary)
 
                             Capsule()
@@ -265,14 +270,14 @@ struct HomeView: View {
     @ViewBuilder
     private func feedCardView(for card: FeedCardItem, videoCardWidth: CGFloat) -> some View {
         switch card {
-        case .video(let videoItem):
+        case let .video(videoItem):
             VideoCardView(
                 video: videoItem,
                 namespace: videoHeroNamespace,
                 thumbnailWidth: videoCardWidth,
                 onTap: { selectedVideo = videoItem }
             )
-        case .live(let liveModel):
+        case let .live(liveModel):
             LiveCardView(model: liveModel, cardWidth: videoCardWidth)
         }
     }

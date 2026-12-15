@@ -28,7 +28,7 @@ struct LoginImportView: View {
             allowedContentTypes: [.json]
         ) { result in
             switch result {
-            case .success(let url):
+            case let .success(url):
                 do {
                     try LoginImportService.importFrom(url: url)
                     onImported()
@@ -36,7 +36,7 @@ struct LoginImportView: View {
                     print(error)
                 }
 
-            case .failure(let error):
+            case let .failure(error):
                 print(error)
             }
         }

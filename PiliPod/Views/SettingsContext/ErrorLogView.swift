@@ -1,6 +1,6 @@
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 struct ErrorLogView: View {
@@ -9,7 +9,7 @@ struct ErrorLogView: View {
 
     var body: some View {
         List {
-            Section{
+            Section {
                 Picker("最多保留", selection: Binding(
                     get: { errorLog.maximumEntryCount },
                     set: { errorLog.setMaximumEntryCount($0) }
@@ -43,9 +43,12 @@ struct ErrorLogView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(2)
-                                Text(entry.timestamp, format: .dateTime.year().month().day().hour().minute().second())
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
+                                Text(
+                                    entry.timestamp,
+                                    format: .dateTime.year().month().day().hour().minute().second()
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
                             }
                             .padding(.vertical, 3)
                         }
@@ -62,7 +65,11 @@ struct ErrorLogView: View {
                     .disabled(errorLog.entries.isEmpty)
             }
         }
-        .confirmationDialog("清空所有错误记录？", isPresented: $showingClearConfirmation, titleVisibility: .visible) {
+        .confirmationDialog(
+            "清空所有错误记录？",
+            isPresented: $showingClearConfirmation,
+            titleVisibility: .visible
+        ) {
             Button("清空", role: .destructive) { errorLog.clear() }
         }
     }
@@ -78,7 +85,7 @@ private struct ErrorLogDetailView: View {
             entry.domain.map { "错误域：\($0)" },
             entry.code.map { "错误码：\($0)" },
             "来源：\(entry.source)",
-            "\n错误信息：\n\(entry.details ?? entry.message)"
+            "\n错误信息：\n\(entry.details ?? entry.message)",
         ]
         .compactMap { $0 }
         .joined(separator: "\n")
@@ -95,11 +102,11 @@ private struct ErrorLogDetailView: View {
         .navigationTitle("错误详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-#if canImport(UIKit)
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("复制") { UIPasteboard.general.string = fullText }
-            }
-#endif
+            #if canImport(UIKit)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("复制") { UIPasteboard.general.string = fullText }
+                }
+            #endif
         }
     }
 }

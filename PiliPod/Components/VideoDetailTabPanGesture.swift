@@ -27,7 +27,9 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let translation = context.converter.localTranslation?.x ?? recognizer.translation(in: recognizer.view).x
+        let translation = context.converter.localTranslation?.x ?? recognizer
+            .translation(in: recognizer.view)
+            .x
         switch recognizer.state {
         case .began, .changed:
             onChanged(translation)
@@ -49,7 +51,7 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
             self.converter = converter
         }
 
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             // Use the touch itself: the converter's current location need not
             // have been updated when UIKit asks whether to receive a new touch.
             guard gesture.isEnabled, let window = touch.window else { return false }
@@ -57,7 +59,8 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard gesture.isEnabled, let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            guard gesture.isEnabled,
+                  let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: pan.view)
             guard abs(velocity.x) > abs(velocity.y) else { return false }
             // In the intro, a rightward pan belongs to native back navigation.
@@ -65,7 +68,7 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
         }
 
         func gestureRecognizer(
-            _ recognizer: UIGestureRecognizer,
+            _: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool {
             // Vertical scrolling remains responsive while UIKit decides direction.
@@ -79,7 +82,9 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
         ) -> Bool {
             // Content-back waits for this directional pan to fail. On the intro
             // a rightward pan fails immediately; on comments it pages to intro.
-            guard #available(iOS 26.0, *), let navigation = navigationController(for: recognizer.view) else {
+            guard #available(iOS 26.0, *),
+                  let navigation = navigationController(for: recognizer.view)
+            else {
                 return false
             }
             return other === navigation.interactiveContentPopGestureRecognizer
@@ -89,7 +94,8 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
             var responder: UIResponder? = view
             while let current = responder {
                 if let controller = current as? UIViewController,
-                   let navigation = controller.navigationController {
+                   let navigation = controller.navigationController
+                {
                     return navigation
                 }
                 responder = current.next

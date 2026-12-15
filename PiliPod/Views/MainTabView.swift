@@ -74,7 +74,9 @@ struct MainTabView: View {
                 await homeViewModel.refreshUnreadMessageCountIfNeeded()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .manualPictureInPictureRestoreRequested)) { notification in
+        .onReceive(NotificationCenter.default
+            .publisher(for: .manualPictureInPictureRestoreRequested))
+        { notification in
             selectedTab = .home
             // Deliver a second event after the tab transition has committed.
             // This makes restoration work even when the user was in My/UserSpace.

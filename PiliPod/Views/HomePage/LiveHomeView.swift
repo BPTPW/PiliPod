@@ -16,14 +16,16 @@ struct LiveHomeView: View {
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 12),
     ]
     private let horizontalPadding: CGFloat = 12
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if viewModel.isLoading && viewModel.rooms.isEmpty && viewModel.followingItems.isEmpty {
+                if viewModel.isLoading && viewModel.rooms.isEmpty && viewModel.followingItems
+                    .isEmpty
+                {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.top, 48)
@@ -48,8 +50,10 @@ struct LiveHomeView: View {
                                         selectedRoom = viewModel.roomModel(for: item)
                                     } label: {
                                         VStack(spacing: 8) {
-                                            CachedAsyncImage(url: URL(string: item.faceURL)) { phase in
-                                                if case .success(let image) = phase {
+                                            CachedAsyncImage(url: URL(string: item
+                                                    .faceURL))
+                                            { phase in
+                                                if case let .success(image) = phase {
                                                     image
                                                         .resizable()
                                                         .scaledToFill()
@@ -92,15 +96,19 @@ struct LiveHomeView: View {
                                             await viewModel.selectArea(tab)
                                         }
                                     } label: {
-                                        ZStack{
+                                        ZStack {
                                             Capsule()
                                                 .fill(tab.id == viewModel.selectedAreaID ?
-                                                        .biliPink :
-                                                        .clear
-                                                )
+                                                    .biliPink :
+                                                    .clear)
                                             Text(tab.title)
-                                                .font(.system(size: 14, weight: tab.id == viewModel.selectedAreaID ? .semibold : .regular))
-                                                .foregroundStyle(tab.id == viewModel.selectedAreaID ? .white : .secondary)
+                                                .font(.system(
+                                                    size: 14,
+                                                    weight: tab.id == viewModel
+                                                        .selectedAreaID ? .semibold : .regular
+                                                ))
+                                                .foregroundStyle(tab.id == viewModel
+                                                    .selectedAreaID ? .white : .secondary)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 6)
                                         }
@@ -155,8 +163,11 @@ struct LiveHomeView: View {
         .navigationDestination(item: $selectedRoom) { room in
             LivePlaybackPage(room: room)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .manualPictureInPictureRestoreOnHome)) { notification in
-            guard case let .live(room) = notification.object as? ManualPictureInPictureRoute else { return }
+        .onReceive(NotificationCenter.default
+            .publisher(for: .manualPictureInPictureRestoreOnHome))
+        { notification in
+            guard case let .live(room) = notification.object as? ManualPictureInPictureRoute
+            else { return }
             selectedRoom = room
         }
     }
@@ -271,7 +282,11 @@ final class LiveHomeViewModel {
         }
     }
 
-    private func fetchAreaRooms(for tab: LiveAreaTab, forceRefresh: Bool = false, loadToken: UUID? = nil) async {
+    private func fetchAreaRooms(
+        for tab: LiveAreaTab,
+        forceRefresh: Bool = false,
+        loadToken: UUID? = nil
+    ) async {
         if loadToken == nil {
             guard !isLoading else { return }
             let newLoadToken = UUID()
@@ -284,7 +299,11 @@ final class LiveHomeViewModel {
                 }
             }
             do {
-                try await loadAreaRooms(for: tab, loadToken: newLoadToken, forceRefresh: forceRefresh)
+                try await loadAreaRooms(
+                    for: tab,
+                    loadToken: newLoadToken,
+                    forceRefresh: forceRefresh
+                )
             } catch {
                 guard activeLoadToken == newLoadToken else { return }
                 errorMessage = error.localizedDescription
@@ -302,7 +321,11 @@ final class LiveHomeViewModel {
         }
     }
 
-    private func loadAreaRooms(for tab: LiveAreaTab, loadToken: UUID, forceRefresh: Bool) async throws {
+    private func loadAreaRooms(
+        for tab: LiveAreaTab,
+        loadToken: UUID,
+        forceRefresh: Bool
+    ) async throws {
         guard let areaID = tab.areaID, let parentAreaID = tab.parentAreaID else {
             return
         }
@@ -311,7 +334,10 @@ final class LiveHomeViewModel {
         if !forceRefresh, let cachedRooms = areaRoomsByID[tab.id] {
             areaRooms = cachedRooms
         } else {
-            areaRooms = try await BiliAPI.shared.fetchLiveAreaFeed(areaID: areaID, parentAreaID: parentAreaID)
+            areaRooms = try await BiliAPI.shared.fetchLiveAreaFeed(
+                areaID: areaID,
+                parentAreaID: parentAreaID
+            )
             areaRoomsByID[tab.id] = areaRooms
         }
 

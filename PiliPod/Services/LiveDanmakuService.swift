@@ -37,10 +37,12 @@ struct LiveDanmakuMessage: Identifiable, Equatable {
         self.username = username
         self.content = content
         self.sentAt = sentAt
-        self.segments = LiveDanmakuMessage.makeSegments(content: content, emoticons: emoticons)
+        segments = LiveDanmakuMessage.makeSegments(content: content, emoticons: emoticons)
     }
 
-    private static func makeSegments(content: String, emoticons: [LiveDanmakuEmoticon]) -> [LiveDanmakuSegment] {
+    private static func makeSegments(content: String,
+                                     emoticons: [LiveDanmakuEmoticon]) -> [LiveDanmakuSegment]
+    {
         guard !content.isEmpty else { return [] }
 
         let sortedEmoticons = emoticons
@@ -65,7 +67,10 @@ struct LiveDanmakuMessage: Identifiable, Equatable {
 
             if let matchedEmoticon {
                 segments.append(.emoticon(matchedEmoticon))
-                currentIndex = content.index(currentIndex, offsetBy: matchedEmoticon.placeholder.count)
+                currentIndex = content.index(
+                    currentIndex,
+                    offsetBy: matchedEmoticon.placeholder.count
+                )
                 continue
             }
 
@@ -79,7 +84,7 @@ struct LiveDanmakuMessage: Identifiable, Equatable {
                 nextIndex = content.index(after: nextIndex)
             }
 
-            let text = String(content[currentIndex..<nextIndex])
+            let text = String(content[currentIndex ..< nextIndex])
             if !text.isEmpty {
                 segments.append(.text(text))
             }
@@ -169,13 +174,13 @@ final class LiveDanmakuService: NSObject {
                 guard !self.isClosed else { return }
 
                 switch result {
-                case .failure(let error):
+                case let .failure(error):
                     self.onError?(error.localizedDescription)
-                case .success(let message):
+                case let .success(message):
                     switch message {
-                    case .data(let data):
+                    case let .data(data):
                         self.handleIncomingPacket(data)
-                    case .string(let text):
+                    case let .string(text):
                         self.handleIncomingPacket(Data(text.utf8))
                     @unknown default:
                         break
@@ -205,7 +210,7 @@ final class LiveDanmakuService: NSObject {
             "protover": 3,
             "platform": "web",
             "type": 2,
-            "key": token
+            "key": token,
         ]
         let body = try JSONSerialization.data(withJSONObject: payload)
         try await sendPacket(body: body, operation: 7)
@@ -263,7 +268,9 @@ final class LiveDanmakuService: NSObject {
     private func decodeNestedPackets(from data: Data) {
         for packet in decodePackets(from: data) {
             guard packet.operation == 5 else { continue }
-            if let jsonObject = try? JSONSerialization.jsonObject(with: packet.body) as? [String: Any] {
+            if let jsonObject = try? JSONSerialization
+                .jsonObject(with: packet.body) as? [String: Any]
+            {
                 handleCommand(jsonObject)
             }
         }
@@ -358,9 +365,12 @@ final class LiveDanmakuService: NSObject {
                 ?? key
             guard !placeholder.isEmpty else { return nil }
 
-            let urlString = (payload["url"] as? String)?.replacingOccurrences(of: "http://", with: "https://")
-            let width = CGFloat((payload["width"] as? Double) ?? Double(payload["width"] as? Int ?? 20))
-            let height = CGFloat((payload["height"] as? Double) ?? Double(payload["height"] as? Int ?? 20))
+            let urlString = (payload["url"] as? String)?
+                .replacingOccurrences(of: "http://", with: "https://")
+            let width =
+                CGFloat((payload["width"] as? Double) ?? Double(payload["width"] as? Int ?? 20))
+            let height =
+                CGFloat((payload["height"] as? Double) ?? Double(payload["height"] as? Int ?? 20))
 
             return LiveDanmakuEmoticon(
                 placeholder: placeholder,
@@ -381,12 +391,14 @@ final class LiveDanmakuService: NSObject {
             let protocolVersion = data.readUInt16(at: offset + 6)
             let operation = data.readUInt32(at: offset + 8)
 
-            guard packetLength > 0, offset + packetLength <= data.count, headerLength <= packetLength else {
+            guard packetLength > 0, offset + packetLength <= data.count,
+                  headerLength <= packetLength
+            else {
                 break
             }
 
             let bodyStart = offset + headerLength
-            let body = data.subdata(in: bodyStart..<(offset + packetLength))
+            let body = data.subdata(in: bodyStart ..< (offset + packetLength))
             packets.append(
                 DecodedPacket(
                     protocolVersion: protocolVersion,
@@ -454,10 +466,10 @@ private extension FixedWidthInteger {
 
 private extension Data {
     func readUInt16(at offset: Int) -> UInt16 {
-        subdata(in: offset..<(offset + 2)).withUnsafeBytes { $0.load(as: UInt16.self).bigEndian }
+        subdata(in: offset ..< (offset + 2)).withUnsafeBytes { $0.load(as: UInt16.self).bigEndian }
     }
 
     func readUInt32(at offset: Int) -> UInt32 {
-        subdata(in: offset..<(offset + 4)).withUnsafeBytes { $0.load(as: UInt32.self).bigEndian }
+        subdata(in: offset ..< (offset + 4)).withUnsafeBytes { $0.load(as: UInt32.self).bigEndian }
     }
 }

@@ -162,7 +162,10 @@ struct SponsorBlockSettings: Codable, Equatable {
         behaviors[category.rawValue] ?? category.defaultBehavior
     }
 
-    mutating func setBehavior(_ behavior: SponsorBlockSegmentBehavior, for category: SponsorBlockCategory) {
+    mutating func setBehavior(
+        _ behavior: SponsorBlockSegmentBehavior,
+        for category: SponsorBlockCategory
+    ) {
         behaviors[category.rawValue] = behavior
     }
 
@@ -171,12 +174,23 @@ struct SponsorBlockSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
-        shouldTrackSkipCount = try container.decodeIfPresent(Bool.self, forKey: .shouldTrackSkipCount) ?? true
+        shouldTrackSkipCount = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .shouldTrackSkipCount
+        ) ?? true
         showsSkipToast = try container.decodeIfPresent(Bool.self, forKey: .showsSkipToast) ?? true
-        showsVideoLabelOnCover = try container.decodeIfPresent(Bool.self, forKey: .showsVideoLabelOnCover) ?? true
-        serverBaseURL = try container.decodeIfPresent(String.self, forKey: .serverBaseURL) ?? SponsorBlockSettings.defaultServerBaseURL
+        showsVideoLabelOnCover = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .showsVideoLabelOnCover
+        ) ?? true
+        serverBaseURL = try container
+            .decodeIfPresent(String.self, forKey: .serverBaseURL) ?? SponsorBlockSettings
+            .defaultServerBaseURL
         userID = try container.decodeIfPresent(String.self, forKey: .userID)
-        behaviors = try container.decodeIfPresent([String: SponsorBlockSegmentBehavior].self, forKey: .behaviors) ?? [:]
+        behaviors = try container.decodeIfPresent(
+            [String: SponsorBlockSegmentBehavior].self,
+            forKey: .behaviors
+        ) ?? [:]
     }
 }
 
@@ -274,7 +288,7 @@ enum SponsorBlockServerStatus: Equatable {
             return "检查中"
         case .healthy:
             return "正常"
-        case .error(let statusCode):
+        case let .error(statusCode):
             return "错误: \(statusCode)"
         case .timeout:
             return "超时"
@@ -345,9 +359,12 @@ enum SponsorBlockAPI {
         return components.url
     }
 
-    static func fetchPrimaryVideoLabelIfAvailable(videoID: String) async -> SponsorBlockVideoLabel? {
+    static func fetchPrimaryVideoLabelIfAvailable(videoID: String) async
+        -> SponsorBlockVideoLabel?
+    {
         let settings = SponsorBlockSettingsStore.load()
-        guard settings.isEnabled, settings.showsVideoLabelOnCover, videoID.hasPrefix("BV"), videoID.count > 2 else { return nil }
+        guard settings.isEnabled, settings.showsVideoLabelOnCover, videoID.hasPrefix("BV"),
+              videoID.count > 2 else { return nil }
 
         if let cached = await videoLabelCache.cachedValue(for: videoID) {
             return cached
@@ -443,7 +460,10 @@ enum SponsorBlockAPI {
 
         components.queryItems = [
             URLQueryItem(name: "userID", value: userID),
-            URLQueryItem(name: "values", value: "[\"minutesSaved\",\"segmentCount\",\"viewCount\"]")
+            URLQueryItem(
+                name: "values",
+                value: "[\"minutesSaved\",\"segmentCount\",\"viewCount\"]"
+            ),
         ]
 
         guard let url = components.url else {
@@ -471,7 +491,7 @@ enum SponsorBlockAPI {
         }
 
         components.queryItems = [
-            URLQueryItem(name: "videoID", value: videoID)
+            URLQueryItem(name: "videoID", value: videoID),
         ]
 
         guard let url = components.url else {
@@ -498,7 +518,7 @@ enum SponsorBlockAPI {
             return
         }
         components.queryItems = [
-            URLQueryItem(name: "UUID", value: uuid)
+            URLQueryItem(name: "UUID", value: uuid),
         ]
 
         guard let url = components.url else { return }
@@ -522,7 +542,7 @@ enum SponsorBlockAPI {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "UUID": uuid,
             "userID": userID,
-            "type": type
+            "type": type,
         ])
 
         let (_, response) = try await URLSession.shared.data(for: request)
@@ -545,7 +565,7 @@ enum SponsorBlockAPI {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "UUID": uuid,
             "userID": userID,
-            "category": category
+            "category": category,
         ])
 
         let (_, response) = try await URLSession.shared.data(for: request)
@@ -576,9 +596,9 @@ enum SponsorBlockAPI {
                 [
                     "segment": item.segment,
                     "category": item.category,
-                    "actionType": item.actionType
+                    "actionType": item.actionType,
                 ]
-            }
+            },
         ]
 
         var request = URLRequest(url: url)

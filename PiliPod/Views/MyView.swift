@@ -95,7 +95,7 @@ struct MyView: View {
             } label: {
                 HStack(alignment: .top, spacing: 14) {
                     CachedAsyncImage(url: URL(string: user.face)) { phase in
-                        if case .success(let image) = phase {
+                        if case let .success(image) = phase {
                             image
                                 .resizable()
                                 .scaledToFill()
@@ -158,7 +158,7 @@ struct MyView: View {
                     statItem(value: stat.following, title: L10n.string("my.following"))
                 }
                 Spacer()
-                statItem(value: stat.follower, title:  L10n.string("my.followers"))
+                statItem(value: stat.follower, title: L10n.string("my.followers"))
                 Spacer()
             }
             .padding(.top, 2)
@@ -266,7 +266,9 @@ struct MyView: View {
         quickActionButton(title: title, systemImage: systemImage, action: {})
     }
 
-    private func quickActionButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func quickActionButton(title: String, systemImage: String,
+                                   action: @escaping () -> Void) -> some View
+    {
         Button {
             action()
         } label: {
@@ -284,7 +286,10 @@ struct MyView: View {
             .frame(height: 72)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassEffect(
+            .regular.interactive(),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
     }
 }
 

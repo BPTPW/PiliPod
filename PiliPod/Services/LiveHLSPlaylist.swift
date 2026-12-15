@@ -26,14 +26,16 @@ struct LiveHLSPlaylist {
         for (index, line) in lines.enumerated() {
             if line.hasPrefix("#EXT-BILI-AUX:") {
                 pendingStart = pendingStart ?? index
-                let fields = line.dropFirst("#EXT-BILI-AUX:".count).split(separator: "|", omittingEmptySubsequences: false)
+                let fields = line.dropFirst("#EXT-BILI-AUX:".count)
+                    .split(separator: "|", omittingEmptySubsequences: false)
                 pendingKey = fields.count >= 2 && fields[1] == "K"
             } else if line.hasPrefix("#EXT-X-PROGRAM-DATE-TIME:") {
                 pendingStart = pendingStart ?? index
             } else if line.hasPrefix("#EXTINF:") {
                 guard !hasDuration,
                       let value = line.dropFirst("#EXTINF:".count).split(separator: ",").first,
-                      let duration = Double(value), duration.isFinite, duration > 0 else { return nil }
+                      let duration = Double(value), duration.isFinite,
+                      duration > 0 else { return nil }
                 pendingStart = pendingStart ?? index
                 hasDuration = true
             } else if !line.hasPrefix("#") {
@@ -60,14 +62,15 @@ struct LiveHLSPlaylist {
     }
 
     func playbackText(startingAt sequence: Int, baseURL: URL) throws -> String {
-        guard sequence < mediaSequence + segmentStarts.count else { throw URLError(.cannotParseResponse) }
+        guard sequence < mediaSequence + segmentStarts.count
+        else { throw URLError(.cannotParseResponse) }
         let index = max(sequence - mediaSequence, 0)
         let header = lines[..<segmentStarts[0]].filter {
             !$0.hasPrefix("#EXT-X-START:") && !$0.hasPrefix("#EXT-X-MEDIA-SEQUENCE:")
         }
         let output = header + [
             "#EXT-X-MEDIA-SEQUENCE:\(mediaSequence + index)",
-            "#EXT-X-START:TIME-OFFSET=0,PRECISE=YES"
+            "#EXT-X-START:TIME-OFFSET=0,PRECISE=YES",
         ] + lines[segmentStarts[index]...]
         return try Self.absolutize(output.joined(separator: "\n") + "\n", baseURL: baseURL)
     }
@@ -76,19 +79,28 @@ struct LiveHLSPlaylist {
     /// the original CDN, resolving relative references against the response URL.
     static func absolutize(_ text: String, baseURL: URL) throws -> String {
         let uriPattern = try NSRegularExpression(pattern: #"URI="([^"]+)""#)
-        return try text.split(whereSeparator: \.isNewline).map { raw in
-            var line = String(raw)
-            if !line.hasPrefix("#") {
-                guard let url = URL(string: line, relativeTo: baseURL)?.absoluteURL else { throw URLError(.badURL) }
-                return url.absoluteString
+        return try text.split(whereSeparator: \.isNewline)
+            .map { raw in
+                var line = String(raw)
+                if !line.hasPrefix("#") {
+                    guard let url = URL(string: line, relativeTo: baseURL)?.absoluteURL
+                    else { throw URLError(.badURL) }
+                    return url.absoluteString
+                }
+                for match in uriPattern.matches(
+                    in: line,
+                    range: NSRange(line.startIndex..., in: line)
+                )
+                .reversed() {
+                    guard let range = Range(match.range(at: 1), in: line),
+                          let url = URL(string: String(line[range]), relativeTo: baseURL)?
+                          .absoluteURL
+                    else { throw URLError(.badURL) }
+                    line.replaceSubrange(range, with: url.absoluteString)
+                }
+                return line
             }
-            for match in uriPattern.matches(in: line, range: NSRange(line.startIndex..., in: line)).reversed() {
-                guard let range = Range(match.range(at: 1), in: line),
-                      let url = URL(string: String(line[range]), relativeTo: baseURL)?.absoluteURL else { throw URLError(.badURL) }
-                line.replaceSubrange(range, with: url.absoluteString)
-            }
-            return line
-        }.joined(separator: "\n") + "\n"
+            .joined(separator: "\n") + "\n"
     }
 }
 
@@ -109,7 +121,7 @@ actor LiveHLSPlaylistSource {
         let (text, baseURL) = try await fetch(url: url, headers: headers)
         guard let playlist = LiveHLSPlaylist(text: text),
               let sequence = playlist.latestKeyframeSequence else { return nil }
-        let data = Data(try playlist.playbackText(startingAt: sequence, baseURL: baseURL).utf8)
+        let data = try Data(playlist.playbackText(startingAt: sequence, baseURL: baseURL).utf8)
         return LiveHLSPlaylistSource(url: url, headers: headers, sequence: sequence, data: data)
     }
 
@@ -130,12 +142,17 @@ actor LiveHLSPlaylistSource {
     }
 
     private static func fetch(url: URL, headers: [String: String]) async throws -> (String, URL) {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 3)
+        var request = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
+            timeoutInterval: 3
+        )
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              let text = String(data: data, encoding: .utf8), text.hasPrefix("#EXTM3U") else {
+        guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode),
+              let text = String(data: data, encoding: .utf8), text.hasPrefix("#EXTM3U")
+        else {
             throw URLError(.cannotParseResponse)
         }
         return (text, response.url ?? url)

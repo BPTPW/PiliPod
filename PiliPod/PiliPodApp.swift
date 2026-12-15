@@ -7,55 +7,57 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 #if canImport(UIKit)
-final class PiliPodAppDelegate: NSObject, UIApplicationDelegate {
-    static var supportedInterfaceOrientations: UIInterfaceOrientationMask = .portrait
+    final class PiliPodAppDelegate: NSObject, UIApplicationDelegate {
+        static var supportedInterfaceOrientations: UIInterfaceOrientationMask = .portrait
 
-    func application(
-        _ application: UIApplication,
-        supportedInterfaceOrientationsFor window: UIWindow?
-    ) -> UIInterfaceOrientationMask {
-        Self.supportedInterfaceOrientations
-    }
-
-    @MainActor
-    static func updateOrientation(
-        to mask: UIInterfaceOrientationMask,
-        in scene: UIWindowScene? = nil
-    ) {
-        supportedInterfaceOrientations = mask
-
-        guard let windowScene = scene ?? activeWindowScene else { return }
-        windowScene.windows.forEach {
-            $0.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        func application(
+            _: UIApplication,
+            supportedInterfaceOrientationsFor _: UIWindow?
+        ) -> UIInterfaceOrientationMask {
+            Self.supportedInterfaceOrientations
         }
 
-        let preferences = UIWindowScene.GeometryPreferences.iOS(
-            interfaceOrientations: mask
-        )
-        windowScene.requestGeometryUpdate(preferences) { error in
-            print("requestGeometryUpdate failed: \(error.localizedDescription)")
+        @MainActor
+        static func updateOrientation(
+            to mask: UIInterfaceOrientationMask,
+            in scene: UIWindowScene? = nil
+        ) {
+            supportedInterfaceOrientations = mask
+
+            guard let windowScene = scene ?? activeWindowScene else { return }
+            for window in windowScene.windows {
+                window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            }
+
+            let preferences = UIWindowScene.GeometryPreferences.iOS(
+                interfaceOrientations: mask
+            )
+            windowScene.requestGeometryUpdate(preferences) { error in
+                print("requestGeometryUpdate failed: \(error.localizedDescription)")
+            }
+        }
+
+        @MainActor
+        static var activeWindowScene: UIWindowScene? {
+            let windowScenes = UIApplication.shared
+                .connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+            return windowScenes.first(where: { $0.activationState == .foregroundActive })
+                ?? windowScenes.first(where: { $0.activationState == .foregroundInactive })
+                ?? windowScenes.first
         }
     }
-
-    @MainActor
-    static var activeWindowScene: UIWindowScene? {
-        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return windowScenes.first(where: { $0.activationState == .foregroundActive })
-            ?? windowScenes.first(where: { $0.activationState == .foregroundInactive })
-            ?? windowScenes.first
-    }
-}
 #endif
 
 @main
 struct PiliPodApp: App {
-#if canImport(UIKit)
-    @UIApplicationDelegateAdaptor(PiliPodAppDelegate.self) private var appDelegate
-#endif
+    #if canImport(UIKit)
+        @UIApplicationDelegateAdaptor(PiliPodAppDelegate.self) private var appDelegate
+    #endif
 
     init() {
         CacheStorageService.configureSharedURLCacheIfNeeded()
@@ -65,15 +67,15 @@ struct PiliPodApp: App {
 
     var body: some Scene {
         WindowGroup {
-#if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--uitest-video-detail-gestures") {
-                VideoDetailGestureTestRoot()
-            } else {
+            #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--uitest-video-detail-gestures") {
+                    VideoDetailGestureTestRoot()
+                } else {
+                    MainTabView()
+                }
+            #else
                 MainTabView()
-            }
-#else
-            MainTabView()
-#endif
+            #endif
         }
     }
 }

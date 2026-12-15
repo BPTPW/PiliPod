@@ -35,53 +35,53 @@ struct VideoItem: Identifiable, Hashable {
 
 extension VideoItem {
     init(from video: RecommendVideo) {
-        self.bvid = video.bvid
+        bvid = video.bvid
 
-        self.cid = nil
+        cid = nil
 
-        self.cover = video.pic.replacingOccurrences(
+        cover = video.pic.replacingOccurrences(
             of: "http://",
             with: "https://"
         )
 
-        self.title = video.title
+        title = video.title
 
-        self.playCount = Self.formatCount(video.stat.view)
+        playCount = Self.formatCount(video.stat.view)
 
-        self.danmakuCount = Self.formatCount(video.stat.danmaku)
+        danmakuCount = Self.formatCount(video.stat.danmaku)
 
-        self.uploader = video.owner.name
+        uploader = video.owner.name
 
-        self.duration = video.duration
-        self.progressSeconds = nil
+        duration = video.duration
+        progressSeconds = nil
 
-        self.publishTimeText = Self.formatTimestamp(video.pubdate)
-        self.bottomRcmdReasonText = nil
+        publishTimeText = Self.formatTimestamp(video.pubdate)
+        bottomRcmdReasonText = nil
     }
 
     init(from video: RelatedVideo) {
-        self.bvid = video.bvid
+        bvid = video.bvid
 
-        self.cid = nil
+        cid = nil
 
-        self.cover = video.pic.replacingOccurrences(
+        cover = video.pic.replacingOccurrences(
             of: "http://",
             with: "https://"
         )
 
-        self.title = video.title
+        title = video.title
 
-        self.playCount = Self.formatCount(video.stat.view)
+        playCount = Self.formatCount(video.stat.view)
 
-        self.danmakuCount = Self.formatCount(video.stat.danmaku)
+        danmakuCount = Self.formatCount(video.stat.danmaku)
 
-        self.uploader = video.owner.name
+        uploader = video.owner.name
 
-        self.duration = video.duration
-        self.progressSeconds = nil
+        duration = video.duration
+        progressSeconds = nil
 
-        self.publishTimeText = Self.formatTimestamp(video.pubdate)
-        self.bottomRcmdReasonText = nil
+        publishTimeText = Self.formatTimestamp(video.pubdate)
+        bottomRcmdReasonText = nil
     }
 
     init(from history: HistoryItem) {
@@ -91,17 +91,17 @@ extension VideoItem {
             ? historyDetail?.bvid
             : "av\(fallbackAid)"
 
-        self.bvid = resolvedBvid ?? "av\(fallbackAid)"
-        self.cid = historyDetail?.cid
-        self.cover = (history.cover ?? "").replacingOccurrences(of: "http://", with: "https://")
-        self.title = history.title ?? history.longTitle ?? history.showTitle ?? ""
-        self.playCount = "--"
-        self.danmakuCount = "--"
-        self.uploader = history.authorName ?? ""
-        self.duration = history.duration ?? max(history.progress ?? 0, 0)
-        self.progressSeconds = history.progress
-        self.publishTimeText = Self.formatHistoryTimestamp(history.viewAt)
-        self.bottomRcmdReasonText = history.badge
+        bvid = resolvedBvid ?? "av\(fallbackAid)"
+        cid = historyDetail?.cid
+        cover = (history.cover ?? "").replacingOccurrences(of: "http://", with: "https://")
+        title = history.title ?? history.longTitle ?? history.showTitle ?? ""
+        playCount = "--"
+        danmakuCount = "--"
+        uploader = history.authorName ?? ""
+        duration = history.duration ?? max(history.progress ?? 0, 0)
+        progressSeconds = history.progress
+        publishTimeText = Self.formatHistoryTimestamp(history.viewAt)
+        bottomRcmdReasonText = history.badge
     }
 
     static func formatCount(_ count: Int) -> String {

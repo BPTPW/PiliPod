@@ -83,7 +83,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     init(headers: [String: String], playbackSettings: AudioVideoSettings) {
         self.headers = headers
         self.playbackSettings = playbackSettings.clamped()
-        self.listenVideoAudioEnergyEnabled = self.playbackSettings.listenVideoAudioEnergyEnabled
+        listenVideoAudioEnergyEnabled = self.playbackSettings.listenVideoAudioEnergyEnabled
         super.init()
         player.automaticallyWaitsToMinimizeStalling = true
         player.audiovisualBackgroundPlaybackPolicy = .automatic
@@ -111,7 +111,10 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         firstFrameObservation = nil
         guard startupDiagnostics != nil, let layer, let item = player.currentItem else { return }
         let startup = startupDiagnostics
-        firstFrameObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+        firstFrameObservation = layer.observe(\.isReadyForDisplay, options: [
+            .initial,
+            .new,
+        ]) { [weak self] layer, _ in
             guard layer.isReadyForDisplay else { return }
             Task { @MainActor in
                 guard let self, self.player.currentItem === item, self.layer === layer,
@@ -192,12 +195,14 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     func setListenVideoModeActive(_ active: Bool) {
         isListenVideoModeActive = active
-        configureBackgroundPlayback(allowsPlayback: active || playbackSettings.allowsBackgroundPlayback)
+        configureBackgroundPlayback(allowsPlayback: active || playbackSettings
+            .allowsBackgroundPlayback)
         if active {
             stopPictureInPicture()
             if listenVideoAudioEnergyEnabled,
                listenVideoAudioEnvelopeAnalyzer == nil,
-               let activeStream {
+               let activeStream
+            {
                 startListenVideoAudioEnvelope(for: activeStream)
             }
             publishListenVideoAudioEnergy(at: player.currentTime().seconds)
@@ -219,7 +224,11 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     @MainActor
-    func play(stream: DashStream, initialSeekTime: TimeInterval? = nil, startup: PlaybackStartupDiagnostics? = nil) {
+    func play(
+        stream: DashStream,
+        initialSeekTime: TimeInterval? = nil,
+        startup: PlaybackStartupDiagnostics? = nil
+    ) {
         startup?.mark("播放器接收链接")
         configureBackgroundPlayback(allowsPlayback: playbackSettings.allowsBackgroundPlayback)
         guard Self.supports(videoCodec: stream.videoCodec) else {
@@ -248,12 +257,21 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         prepareTask = Task { [weak self] in
             guard let self else { return }
             var lastError: Error?
-            for index in 0 ..< max(stream.videoURLCandidates.count, stream.audioURLCandidates.count) {
+            for index in 0 ..< max(
+                stream.videoURLCandidates.count,
+                stream.audioURLCandidates.count
+            ) {
                 guard let candidate = stream.fallbackStream(at: index) else { continue }
                 do {
                     startup?.mark(index == 0 ? "开始准备 DASH 桥接" : "切换备用播放链接")
-                    let bridge = try await LocalDASHHLSBridge.make(stream: candidate, headers: self.headers, initialSeekTime: initialSeekTime, startup: startup)
-                    guard !Task.isCancelled, requestGeneration == self.generation else { bridge.stop(); return }
+                    let bridge = try await LocalDASHHLSBridge.make(
+                        stream: candidate,
+                        headers: self.headers,
+                        initialSeekTime: initialSeekTime,
+                        startup: startup
+                    )
+                    guard !Task.isCancelled,
+                          requestGeneration == self.generation else { bridge.stop(); return }
                     self.bridge = bridge
                     self.startListenVideoAudioEnvelope(for: candidate)
                     let asset = AVURLAsset(url: bridge.masterPlaylistURL)
@@ -293,8 +311,12 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             startup?.mark("开始准备首屏播放列表")
             // Prepare the start position before installing the item, so an older
             // segment cannot appear briefly before a corrective seek.
-            if let source = try? await LiveHLSPlaylistSource.make(url: liveURL, headers: self.headers),
-               !Task.isCancelled, self.generation == requestGeneration {
+            if let source = try? await LiveHLSPlaylistSource.make(
+                url: liveURL,
+                headers: self.headers
+            ),
+                !Task.isCancelled, self.generation == requestGeneration
+            {
                 do {
                     startup?.mark("播放列表下载及关键帧解析完成")
                     let server = try LoopbackHTTPServer.make(headers: self.headers)
@@ -315,7 +337,10 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             }
             guard !Task.isCancelled, self.generation == requestGeneration else { return }
             if self.livePlaylistServer == nil { startup?.mark("使用原始播放列表") }
-            let asset = AVURLAsset(url: playbackURL, options: ["AVURLAssetHTTPHeaderFieldsKey": self.headers])
+            let asset = AVURLAsset(
+                url: playbackURL,
+                options: ["AVURLAssetHTTPHeaderFieldsKey": self.headers]
+            )
             let item = AVPlayerItem(asset: asset)
             item.audioTimePitchAlgorithm = .spectral
             self.install(item)
@@ -326,10 +351,20 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         }
     }
 
-    func resume() { wantsPlayback = true; player.playImmediately(atRate: Float(playbackRate)); publish() }
+    func resume() {
+        wantsPlayback = true; player.playImmediately(atRate: Float(playbackRate)); publish()
+    }
+
     func pause() { wantsPlayback = false; player.pause(); publish() }
-    func stop() { wantsPlayback = false; generation &+= 1; prepareTask?.cancel(); tearDownItem(); publish() }
-    func setRate(_ rate: Double) { playbackRate = max(rate, 0.1); if wantsPlayback { player.rate = Float(playbackRate) }; publish() }
+    func stop() {
+        wantsPlayback = false; generation &+= 1; prepareTask?.cancel(); tearDownItem(); publish()
+    }
+
+    func setRate(_ rate: Double) {
+        playbackRate = max(rate, 0.1); if wantsPlayback { player.rate = Float(playbackRate)
+        }; publish()
+    }
+
     func seek(to time: TimeInterval) {
         seekRevision &+= 1
         let targetTime = max(time, 0)
@@ -364,15 +399,30 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                     }
                 }
             },
-            item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in Task { @MainActor in self?.publish() } },
-            player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] _, _ in Task { @MainActor in self?.publish() } }
+            item
+                .observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
+                    Task { @MainActor in
+                        self?.publish()
+                    }
+                },
+            player
+                .observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] _, _ in
+                    Task { @MainActor in self?.publish() }
+                },
         ]
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1.0 / 30.0, preferredTimescale: 600), queue: .main) { [weak self] time in
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 1.0 / 30.0, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
             self?.publish()
             self?.sampleAmbientPalette(at: time)
             self?.publishListenVideoAudioEnergy(at: time.seconds)
         }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
             Task { @MainActor in self?.handleEnd() }
         }
         publish()
@@ -409,10 +459,12 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         let item = player.currentItem
         let time = player.currentTime().seconds
         let duration = item?.duration.seconds ?? 0
-        let buffered = item?.loadedTimeRanges.compactMap { range -> TimeInterval? in
-            let r = range.timeRangeValue
-            return CMTimeRangeGetEnd(r).seconds
-        }.max() ?? 0
+        let buffered = item?.loadedTimeRanges
+            .compactMap { range -> TimeInterval? in
+                let r = range.timeRangeValue
+                return CMTimeRangeGetEnd(r).seconds
+            }
+            .max() ?? 0
         let bridgeDiagnostics = bridge?.diagnostics ?? HLSBridgeDiagnostics()
         let loadingSpeed = bridgeDiagnostics.isActive
             ? bridgeDiagnostics.loadingSpeedBytesPerSecond
@@ -447,8 +499,10 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             result.stallCount = max(event.numberOfStalls, 0)
         }
         let now = player.currentTime().seconds
-        if let end = item.seekableTimeRanges.map({ CMTimeRangeGetEnd($0.timeRangeValue).seconds }).max(),
-           end.isFinite, now.isFinite
+        if let end = item.seekableTimeRanges
+            .map({ CMTimeRangeGetEnd($0.timeRangeValue).seconds })
+            .max(),
+            end.isFinite, now.isFinite
         {
             result.seekableAhead = end - now
         }
@@ -481,7 +535,11 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
               !livePlaylistRequestInFlight else { return }
         livePlaylistRequestInFlight = true
         defer { livePlaylistRequestInFlight = false }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 3)
+        var request = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
+            timeoutInterval: 3
+        )
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         do {
@@ -515,13 +573,18 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         let requestGeneration = generation
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: .zero,
-                    toleranceAfter: .zero) { [weak self] completed in
+                    toleranceAfter: .zero)
+        { [weak self] completed in
             Task { @MainActor in
                 guard let self, self.generation == requestGeneration else { return }
                 self.isSeekingToLive = false
                 if completed {
                     self.liveStartAligned = true
-                    if self.wantsPlayback { self.player.playImmediately(atRate: Float(self.playbackRate)) }
+                    if self
+                        .wantsPlayback
+                    {
+                        self.player.playImmediately(atRate: Float(self.playbackRate))
+                    }
                 }
                 self.publish()
             }
@@ -569,7 +632,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             if event.observedBitrate > 0 {
                 accessLogSpeedBytesPerSecond = event.observedBitrate / 8.0
             } else if event.transferDuration > 0, event.numberOfBytesTransferred > 0 {
-                accessLogSpeedBytesPerSecond = Double(event.numberOfBytesTransferred) / event.transferDuration
+                accessLogSpeedBytesPerSecond = Double(event.numberOfBytesTransferred) / event
+                    .transferDuration
             }
         }
 
@@ -605,7 +669,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private func attachAmbientVideoOutput(to item: AVPlayerItem) {
         guard ambientVideoOutput == nil else { return }
         let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
         ])
         item.add(output)
         ambientVideoOutput = output
@@ -625,7 +689,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
               playbackSettings.ambientModeEnabled,
               player.timeControlStatus != .paused,
               ProcessInfo.processInfo.systemUptime - lastAmbientSampleUptime
-                >= 1.0 / Double(playbackSettings.ambientSamplingRate.rawValue),
+              >= 1.0 / Double(playbackSettings.ambientSamplingRate.rawValue),
               let ambientVideoOutput,
               ambientVideoOutput.hasNewPixelBuffer(forItemTime: time)
         else { return }
@@ -823,7 +887,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         publish()
     }
 
-    func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    func pictureInPictureControllerDidStartPictureInPicture(
+        _ controller: AVPictureInPictureController
+    ) {
         // AVKit may finish starting after a foreground stop request. Stopping
         // during startup alone does not guarantee that PiP stays closed.
         guard isPictureInPictureStartRequested else {
@@ -835,7 +901,10 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     func pictureInPictureController(
         _: AVPictureInPictureController,
-        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (
+            Bool
+        )
+            -> Void
     ) {
         onPictureInPictureRestore?()
         completionHandler(true)
@@ -852,11 +921,14 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     private static func supports(videoCodec: String) -> Bool {
         let value = videoCodec.lowercased()
-        return value.contains("avc1") || value.contains("hvc1") || value.contains("hev1") || value.contains("dvhe") || value.contains("dvh1")
+        return value.contains("avc1") || value.contains("hvc1") || value.contains("hev1") || value
+            .contains("dvhe") || value.contains("dvh1")
     }
+
     private static func supports(audioCodec: String) -> Bool {
         let value = audioCodec.lowercased()
-        return value.contains("mp4a") || value.contains("aac") || value.contains("ec-3") || value.contains("ac-3")
+        return value.contains("mp4a") || value.contains("aac") || value.contains("ec-3") || value
+            .contains("ac-3")
     }
 
     deinit {
@@ -869,38 +941,76 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     }
 }
 
-private struct DASHByteRange { let start: Int64; let end: Int64; var header: String { "bytes=\(start)-\(end)" } }
-private struct DASHSegment { let range: DASHByteRange; let duration: Double; let start: Double; let startTicks: UInt64; let timescale: UInt32 }
+private struct DASHByteRange {
+    let start: Int64; let end: Int64; var header: String { "bytes=\(start)-\(end)" }
+}
+
+private struct DASHSegment {
+    let range: DASHByteRange; let duration: Double; let start: Double; let startTicks: UInt64; let timescale: UInt32
+}
 
 private enum DASHBridgeError: Error { case invalidRange, invalidIndex, unsupported }
 
 private final class LocalDASHHLSBridge: @unchecked Sendable {
     let masterPlaylistURL: URL
     private let server: LoopbackHTTPServer
-    private init(server: LoopbackHTTPServer, masterPlaylistURL: URL) { self.server = server; self.masterPlaylistURL = masterPlaylistURL }
+    private init(server: LoopbackHTTPServer, masterPlaylistURL: URL) {
+        self.server = server; self.masterPlaylistURL = masterPlaylistURL
+    }
+
     func stop() { server.stop() }
     var diagnostics: HLSBridgeDiagnostics { server.diagnostics }
 
-    static func make(stream: DashStream, headers: [String: String], initialSeekTime: TimeInterval?, startup: PlaybackStartupDiagnostics? = nil) async throws -> LocalDASHHLSBridge {
+    static func make(
+        stream: DashStream,
+        headers: [String: String],
+        initialSeekTime: TimeInterval?,
+        startup: PlaybackStartupDiagnostics? = nil
+    ) async throws -> LocalDASHHLSBridge {
         if stream.videoURL.isFileURL && stream.audioURL.isFileURL,
-           stream.videoSegmentBase == nil, stream.audioSegmentBase == nil {
+           stream.videoSegmentBase == nil, stream.audioSegmentBase == nil
+        {
             let videoData = try Data(contentsOf: stream.videoURL)
             let audioData = try Data(contentsOf: stream.audioURL)
             await startup?.mark("离线音视频读取完成")
             let server = try LoopbackHTTPServer.make(headers: headers)
             let base = server.baseURL
-            let video = DASHRendition.local(data: videoData, duration: localDuration(url: stream.videoURL))
-            let audio = DASHRendition.local(data: audioData, duration: localDuration(url: stream.audioURL))
+            let video = DASHRendition.local(
+                data: videoData,
+                duration: localDuration(url: stream.videoURL)
+            )
+            let audio = DASHRendition.local(
+                data: audioData,
+                duration: localDuration(url: stream.audioURL)
+            )
             server.add(path: "/master.m3u8", route: .data(master(stream: stream, base: base)))
-            server.add(path: "/video.m3u8", route: .data(video.playlist(base: base, prefix: "v", initialSeekTime: initialSeekTime)))
-            server.add(path: "/audio.m3u8", route: .data(audio.playlist(base: base, prefix: "a", initialSeekTime: initialSeekTime)))
+            server.add(
+                path: "/video.m3u8",
+                route: .data(video.playlist(
+                    base: base,
+                    prefix: "v",
+                    initialSeekTime: initialSeekTime
+                ))
+            )
+            server.add(
+                path: "/audio.m3u8",
+                route: .data(audio.playlist(
+                    base: base,
+                    prefix: "a",
+                    initialSeekTime: initialSeekTime
+                ))
+            )
             video.register(prefix: "v", into: server)
             audio.register(prefix: "a", into: server)
             try await server.start()
             await startup?.mark("本地播放列表服务就绪")
-            return LocalDASHHLSBridge(server: server, masterPlaylistURL: base.appendingPathComponent("master.m3u8"))
+            return LocalDASHHLSBridge(
+                server: server,
+                masterPlaylistURL: base.appendingPathComponent("master.m3u8")
+            )
         }
-        guard let videoBase = stream.videoSegmentBase, let audioBase = stream.audioSegmentBase else { throw DASHBridgeError.unsupported }
+        guard let videoBase = stream.videoSegmentBase,
+              let audioBase = stream.audioSegmentBase else { throw DASHBridgeError.unsupported }
         async let video = rendition(url: stream.videoURL, base: videoBase, headers: headers)
         async let audio = rendition(url: stream.audioURL, base: audioBase, headers: headers)
         let (v, a) = try await (video, audio)
@@ -908,13 +1018,22 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
         let server = try LoopbackHTTPServer.make(headers: headers)
         let base = server.baseURL
         server.add(path: "/master.m3u8", route: .data(master(stream: stream, base: base)))
-        server.add(path: "/video.m3u8", route: .data(v.playlist(base: base, prefix: "v", initialSeekTime: initialSeekTime)))
-        server.add(path: "/audio.m3u8", route: .data(a.playlist(base: base, prefix: "a", initialSeekTime: initialSeekTime)))
+        server.add(
+            path: "/video.m3u8",
+            route: .data(v.playlist(base: base, prefix: "v", initialSeekTime: initialSeekTime))
+        )
+        server.add(
+            path: "/audio.m3u8",
+            route: .data(a.playlist(base: base, prefix: "a", initialSeekTime: initialSeekTime))
+        )
         v.register(prefix: "v", into: server)
         a.register(prefix: "a", into: server)
         try await server.start()
         await startup?.mark("本地播放列表服务就绪")
-        return LocalDASHHLSBridge(server: server, masterPlaylistURL: base.appendingPathComponent("master.m3u8"))
+        return LocalDASHHLSBridge(
+            server: server,
+            masterPlaylistURL: base.appendingPathComponent("master.m3u8")
+        )
     }
 
     private static func localDuration(url: URL) -> Double {
@@ -924,35 +1043,59 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
 
     private static func master(stream: DashStream, base: URL) -> Data {
         let codec = "\(stream.videoCodec),\(stream.audioCodec)"
-        let text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"\(base.appendingPathComponent("audio.m3u8").absoluteString)\"\n#EXT-X-STREAM-INF:BANDWIDTH=\(stream.videoBitrate + stream.audioBitrate),CODECS=\"\(codec)\",RESOLUTION=\(stream.width)x\(stream.height),AUDIO=\"audio\"\n\(base.appendingPathComponent("video.m3u8").absoluteString)\n"
+        let text =
+            "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"\(base.appendingPathComponent("audio.m3u8").absoluteString)\"\n#EXT-X-STREAM-INF:BANDWIDTH=\(stream.videoBitrate + stream.audioBitrate),CODECS=\"\(codec)\",RESOLUTION=\(stream.width)x\(stream.height),AUDIO=\"audio\"\n\(base.appendingPathComponent("video.m3u8").absoluteString)\n"
         return Data(text.utf8)
     }
 
-    private static func rendition(url: URL, base: DASHSegmentBase, headers: [String: String]) async throws -> DASHRendition {
-        guard let initRange = parse(base.initialization), let indexRange = parse(base.indexRange) else { throw DASHBridgeError.invalidRange }
+    private static func rendition(url: URL, base: DASHSegmentBase,
+                                  headers: [String: String]) async throws -> DASHRendition
+    {
+        guard let initRange = parse(base.initialization),
+              let indexRange = parse(base.indexRange) else { throw DASHBridgeError.invalidRange }
         let index = try await fetch(url: url, range: indexRange, headers: headers)
         let segments = try SIDX.parse(index, offset: indexRange.start)
         guard !segments.isEmpty else { throw DASHBridgeError.invalidIndex }
-        return DASHRendition(url: url, initialization: initRange, segments: segments, localData: nil, duration: 0)
+        return DASHRendition(
+            url: url,
+            initialization: initRange,
+            segments: segments,
+            localData: nil,
+            duration: 0
+        )
     }
 
     private static func parse(_ value: String?) -> DASHByteRange? {
         guard let value else { return nil }; let parts = value.split(separator: "-")
-        guard parts.count == 2, let start = Int64(parts[0]), let end = Int64(parts[1]), start >= 0, end >= start else { return nil }
+        guard parts.count == 2, let start = Int64(parts[0]), let end = Int64(parts[1]), start >= 0,
+              end >= start else { return nil }
         return DASHByteRange(start: start, end: end)
     }
-    private static func fetch(url: URL, range: DASHByteRange, headers: [String: String]) async throws -> Data {
-        var request = URLRequest(url: url); request.setValue(range.header, forHTTPHeaderField: "Range"); request.timeoutInterval = 15
+
+    private static func fetch(url: URL, range: DASHByteRange,
+                              headers: [String: String]) async throws -> Data
+    {
+        var request = URLRequest(url: url); request.setValue(
+            range.header,
+            forHTTPHeaderField: "Range"
+        ); request.timeoutInterval = 15
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { throw DASHBridgeError.unsupported }
+        guard let http = response as? HTTPURLResponse,
+              (200 ... 299).contains(http.statusCode) else { throw DASHBridgeError.unsupported }
         return data
     }
 }
 
 private struct DASHRendition {
     let url: URL?; let initialization: DASHByteRange?; let segments: [DASHSegment]; let localData: Data?; let duration: Double
-    static func local(data: Data, duration: Double) -> DASHRendition { DASHRendition(url: nil, initialization: nil, segments: [], localData: data, duration: duration) }
+    static func local(data: Data, duration: Double) -> DASHRendition { DASHRendition(
+        url: nil,
+        initialization: nil,
+        segments: [],
+        localData: data,
+        duration: duration
+    ) }
     func playlist(base: URL, prefix: String, initialSeekTime: TimeInterval?) -> Data {
         let startOffset: TimeInterval?
         if let initialSeekTime, initialSeekTime.isFinite, initialSeekTime > 0 {
@@ -969,17 +1112,31 @@ private struct DASHRendition {
             "#EXT-X-START:TIME-OFFSET=\(String(format: "%.3f", $0)),PRECISE=YES\n"
         } ?? ""
         if localData != nil {
-            return Data("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n\(startTag)#EXT-X-TARGETDURATION:\(max(1, Int(ceil(duration))))\n#EXTINF:\(String(format: "%.6f", duration)),\n\(base.appendingPathComponent("media/\(prefix)/0.m4s").absoluteString)\n#EXT-X-ENDLIST\n".utf8)
+            return Data("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n\(startTag)#EXT-X-TARGETDURATION:\(max(1, Int(ceil(duration))))\n#EXTINF:\(String(format: "%.6f", duration)),\n\(base.appendingPathComponent("media/\(prefix)/0.m4s").absoluteString)\n#EXT-X-ENDLIST\n"
+                .utf8)
         }
         let target = max(1, Int(ceil(segments.map(\.duration).max() ?? 1)))
-        let lines = segments.enumerated().map { "#EXTINF:\(String(format: "%.6f", $0.element.duration)),\n\(base.appendingPathComponent("media/\(prefix)/\($0.offset).m4s").absoluteString)" }.joined(separator: "\n")
-        return Data("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n\(startTag)#EXT-X-TARGETDURATION:\(target)\n#EXT-X-MAP:URI=\"\(base.appendingPathComponent("media/\(prefix)/init.mp4").absoluteString)\"\n\(lines)\n#EXT-X-ENDLIST\n".utf8)
+        let lines = segments.enumerated()
+            .map {
+                "#EXTINF:\(String(format: "%.6f", $0.element.duration)),\n\(base.appendingPathComponent("media/\(prefix)/\($0.offset).m4s").absoluteString)"
+            }
+            .joined(separator: "\n")
+        return Data("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n\(startTag)#EXT-X-TARGETDURATION:\(target)\n#EXT-X-MAP:URI=\"\(base.appendingPathComponent("media/\(prefix)/init.mp4").absoluteString)\"\n\(lines)\n#EXT-X-ENDLIST\n"
+            .utf8)
     }
+
     func register(prefix: String, into server: LoopbackHTTPServer) {
-        if let localData { server.add(path: "/media/\(prefix)/0.m4s", route: .local(localData)); return }
+        if let localData {
+            server.add(path: "/media/\(prefix)/0.m4s", route: .local(localData)); return
+        }
         guard let url, let initialization else { return }
         server.add(path: "/media/\(prefix)/init.mp4", route: .remote(url, initialization, 0))
-        for (index, segment) in segments.enumerated() { server.add(path: "/media/\(prefix)/\(index).m4s", route: .remote(url, segment.range, segment.startTicks)) }
+        for (index, segment) in segments.enumerated() {
+            server.add(
+                path: "/media/\(prefix)/\(index).m4s",
+                route: .remote(url, segment.range, segment.startTicks)
+            )
+        }
     }
 }
 
@@ -987,48 +1144,126 @@ private enum SIDX {
     static func parse(_ data: Data, offset: Int64) throws -> [DASHSegment] {
         let b = [UInt8](data); guard b.count >= 32 else { throw DASHBridgeError.invalidIndex }
         var p = 0
-        while p + 8 <= b.count && String(bytes: b[(p + 4)..<(p + 8)], encoding: .ascii) != "sidx" { let size = Int(u32(b, p)); guard size >= 8 else { throw DASHBridgeError.invalidIndex }; p += size }
+        while p + 8 <= b.count,
+              String(bytes: b[(p + 4) ..< (p + 8)], encoding: .ascii) !=
+              "sidx"
+        {
+            let size = Int(u32(b, p)); guard size >= 8
+            else { throw DASHBridgeError.invalidIndex }; p += size
+        }
         guard p + 32 <= b.count else { throw DASHBridgeError.invalidIndex }
-        let size = Int64(u32(b, p)); let version = b[p + 8]; var c = p + 12 + 4; let scale = u32(b, c); c += 4; guard scale > 0 else { throw DASHBridgeError.invalidIndex }
+        let size = Int64(u32(b, p)); let version = b[p + 8]; var c = p + 12 + 4; let scale = u32(
+            b,
+            c
+        ); c += 4; guard scale > 0 else { throw DASHBridgeError.invalidIndex }
         let earliest: UInt64; let first: Int64
-        if version == 0 { earliest = UInt64(u32(b, c)); c += 4; first = Int64(u32(b, c)); c += 4 } else { earliest = u64(b, c); c += 8; first = Int64(u64(b, c)); c += 8 }
-        c += 2; let count = Int(u16(b, c)); c += 2; var media = offset + Int64(p) + size + first; var ticks = earliest; var out: [DASHSegment] = []
-        for _ in 0..<count where c + 12 <= b.count { let info = u32(b, c); c += 4; let durationTicks = u32(b, c); c += 8; let length = Int64(info & 0x7fff_ffff); guard length > 0 else { continue }; if info & 0x8000_0000 == 0 { out.append(DASHSegment(range: .init(start: media, end: media + length - 1), duration: Double(durationTicks) / Double(scale), start: Double(ticks - earliest) / Double(scale), startTicks: earliest, timescale: scale)); ticks += UInt64(durationTicks) }; media += length }
+        if version == 0 { earliest = UInt64(u32(b, c)); c += 4; first = Int64(u32(b, c)); c += 4 }
+        else { earliest = u64(
+            b,
+            c
+        ); c += 8; first = Int64(u64(b, c)); c += 8 }
+        c += 2; let count = Int(u16(b, c)); c += 2; var media = offset + Int64(p) + size +
+            first; var ticks = earliest; var out: [DASHSegment] = []
+        for _ in 0 ..< count
+            where c + 12 <= b.count
+        {
+            let info = u32(b, c); c += 4; let durationTicks = u32(
+                b,
+                c
+            ); c += 8; let length = Int64(info & 0x7FFF_FFFF); guard length > 0
+            else { continue }; if info & 0x8000_0000 == 0 { out.append(DASHSegment(
+                range: .init(start: media, end: media + length - 1),
+                duration: Double(durationTicks) / Double(scale),
+                start: Double(ticks - earliest) / Double(scale),
+                startTicks: earliest,
+                timescale: scale
+            )); ticks += UInt64(durationTicks) }; media += length
+        }
         return out
     }
+
     static func u16(_ b: [UInt8], _ p: Int) -> UInt16 { UInt16(b[p]) << 8 | UInt16(b[p + 1]) }
-    static func u32(_ b: [UInt8], _ p: Int) -> UInt32 { UInt32(b[p]) << 24 | UInt32(b[p + 1]) << 16 | UInt32(b[p + 2]) << 8 | UInt32(b[p + 3]) }
-    static func u64(_ b: [UInt8], _ p: Int) -> UInt64 { UInt64(u32(b, p)) << 32 | UInt64(u32(b, p + 4)) }
+    static func u32(_ b: [UInt8],
+                    _ p: Int) -> UInt32
+    { UInt32(b[p]) << 24 | UInt32(b[p + 1]) << 16 | UInt32(
+        b[p + 2]
+    ) << 8 |
+        UInt32(b[p + 3])
+    }
+
+    static func u64(_ b: [UInt8], _ p: Int) -> UInt64 { UInt64(u32(b, p)) << 32 | UInt64(u32(
+        b,
+        p + 4
+    )) }
 }
 
 private final class LoopbackHTTPServer: @unchecked Sendable {
-    enum Route { case data(Data); case local(Data); case remote(URL, DASHByteRange, UInt64); case playlist(@Sendable () async throws -> Data) }
+    enum Route { case data(Data); case local(Data); case remote(
+        URL,
+        DASHByteRange,
+        UInt64
+    ); case playlist(@Sendable () async throws -> Data) }
     let baseURL: URL
-    private let listener: NWListener; private let queue = DispatchQueue(label: "pilipod.avplayer.hls"); private let headers: [String: String]
+    private let listener: NWListener; private let queue =
+        DispatchQueue(label: "pilipod.avplayer.hls"); private let headers: [String: String]
     private let metrics: HLSBridgeMetrics
-    private var routes: [String: Route] = [:]; private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var routes: [String: Route] =
+        [:]; private var connections: [ObjectIdentifier: NWConnection] = [:]
     init(headers: [String: String]) throws {
-        let port = NWEndpoint.Port(rawValue: UInt16.random(in: 49152...61000))!
+        let port = NWEndpoint.Port(rawValue: UInt16.random(in: 49152 ... 61000))!
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(IPv4Address("127.0.0.1")!), port: .any)
+        parameters.requiredLocalEndpoint = .hostPort(
+            host: .ipv4(IPv4Address("127.0.0.1")!),
+            port: .any
+        )
         listener = try NWListener(using: parameters, on: port)
         baseURL = URL(string: "http://127.0.0.1:\(port.rawValue)")!
         self.headers = headers
         metrics = HLSBridgeMetrics(endpoint: "127.0.0.1", port: Int(port.rawValue))
     }
+
     static func make(headers: [String: String]) throws -> LoopbackHTTPServer {
         var lastError: Error?
-        for _ in 0..<24 {
+        for _ in 0 ..< 24 {
             do { return try LoopbackHTTPServer(headers: headers) }
             catch { lastError = error }
         }
         throw lastError ?? DASHBridgeError.unsupported
     }
+
     func add(path: String, route: Route) { routes[path] = route }
     var diagnostics: HLSBridgeDiagnostics { metrics.snapshot(isActive: true) }
-    func start() async throws { try await withCheckedThrowingContinuation { continuation in var resumed = false; listener.stateUpdateHandler = { state in if resumed { return }; switch state { case .ready: resumed = true; continuation.resume(); case let .failed(error): resumed = true; continuation.resume(throwing: error); default: break } }; listener.newConnectionHandler = { [weak self] in self?.accept($0) }; listener.start(queue: queue) } }
-    func stop() { listener.cancel(); connections.values.forEach { $0.cancel() }; connections.removeAll() }
-    private func accept(_ connection: NWConnection) { guard case let .hostPort(host, _) = connection.endpoint, host == .ipv4(IPv4Address("127.0.0.1")!) || host == .ipv6(IPv6Address("::1")!) else { connection.cancel(); return }; let id = ObjectIdentifier(connection); connections[id] = connection; connection.start(queue: queue); connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, _, _ in self?.respond(connection, data ?? Data(), id: id) } }
+    func start() async throws { try await withCheckedThrowingContinuation { continuation in
+        var resumed = false; listener
+            .stateUpdateHandler = { state in
+                if resumed { return }; switch state {
+                case .ready: resumed = true; continuation
+                    .resume(); case let .failed(error): resumed = true; continuation
+                    .resume(throwing: error); default: break
+                }
+            }; listener
+            .newConnectionHandler = { [weak self] in self?.accept($0) }; listener
+            .start(queue: queue)
+    }
+    }
+
+    func stop() {
+        listener.cancel(); connections.values.forEach { $0.cancel() }; connections.removeAll()
+    }
+
+    private func accept(_ connection: NWConnection) {
+        guard case let .hostPort(host, _) = connection.endpoint,
+              host == .ipv4(IPv4Address("127.0.0.1")!) || host == .ipv6(IPv6Address("::1")!)
+        else { connection.cancel(); return
+        }; let id = ObjectIdentifier(connection); connections[id] = connection; connection
+            .start(queue: queue); connection
+            .receive(minimumIncompleteLength: 1,
+                     maximumLength: 16384)
+            { [weak self] data, _, _, _ in
+                self?.respond(connection, data ?? Data(), id: id)
+            }
+    }
+
     private func respond(_ c: NWConnection, _ data: Data, id: ObjectIdentifier) {
         defer { connections[id] = nil }
         guard let line = String(data: data, encoding: .utf8)?.split(separator: "\n").first else {
@@ -1044,10 +1279,20 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
                 do {
                     let payload = try await load()
                     self.queue.async {
-                        self.send(c, status: "200 OK", data: payload, type: "application/vnd.apple.mpegurl")
+                        self.send(
+                            c,
+                            status: "200 OK",
+                            data: payload,
+                            type: "application/vnd.apple.mpegurl"
+                        )
                     }
                 } catch {
-                    self.queue.async { self.send(c, status: "502 Bad Gateway", data: Data(), type: "text/plain") }
+                    self.queue.async { self.send(
+                        c,
+                        status: "502 Bad Gateway",
+                        data: Data(),
+                        type: "text/plain"
+                    ) }
                 }
             }
         case let .data(payload):
@@ -1061,19 +1306,37 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
                     request.setValue(range.header, forHTTPHeaderField: "Range")
                     headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
                     metrics.beginRequest()
-                    let payload = try await RemoteRangeLoader { metrics.record(bytes: $0) }.load(request)
+                    let payload = try await RemoteRangeLoader { metrics.record(bytes: $0) }
+                        .load(request)
                     metrics.finishRequest(success: true)
                     self.queue.async {
-                        self.send(c, status: "200 OK", data: MP4Timeline.normalize(payload, subtracting: timeOffset), type: "video/iso.segment")
+                        self.send(
+                            c,
+                            status: "200 OK",
+                            data: MP4Timeline.normalize(payload, subtracting: timeOffset),
+                            type: "video/iso.segment"
+                        )
                     }
                 } catch {
                     metrics.finishRequest(success: false)
-                    self.queue.async { self.send(c, status: "502 Bad Gateway", data: Data(), type: "text/plain") }
+                    self.queue.async { self.send(
+                        c,
+                        status: "502 Bad Gateway",
+                        data: Data(),
+                        type: "text/plain"
+                    ) }
                 }
             }
         }
     }
-    private func send(_ c: NWConnection, status: String, data: Data, type: String) { let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nCache-Control: no-store\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"; var response = Data(head.utf8); response.append(data); c.send(content: response, completion: .contentProcessed { _ in c.cancel() }) }
+
+    private func send(_ c: NWConnection, status: String, data: Data, type: String) {
+        let head =
+            "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nCache-Control: no-store\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"; var response =
+            Data(head.utf8); response.append(data); c
+                .send(content: response, completion: .contentProcessed { _ in c.cancel() })
+    }
+
     deinit { stop() }
 }
 
@@ -1175,7 +1438,11 @@ private final class RemoteRangeLoader: NSObject, URLSessionDataDelegate, @unchec
             self.continuation = continuation
             let configuration = URLSessionConfiguration.ephemeral
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
+            let session = URLSession(
+                configuration: configuration,
+                delegate: self,
+                delegateQueue: delegateQueue
+            )
             self.session = session
             session.dataTask(with: request).resume()
         }
@@ -1187,7 +1454,9 @@ private final class RemoteRangeLoader: NSObject, URLSessionDataDelegate, @unchec
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse,
+              (200 ... 299).contains(http.statusCode)
+        else {
             completionHandler(.cancel)
             return
         }
@@ -1229,7 +1498,8 @@ private struct HLSLivePlaylistSnapshot {
         var segmentCount = 0
         for line in text.split(whereSeparator: \.isNewline).map(String.init) {
             if line.hasPrefix("#EXT-X-PROGRAM-DATE-TIME:") {
-                pendingDate = formatter.date(from: String(line.dropFirst("#EXT-X-PROGRAM-DATE-TIME:".count)))
+                pendingDate = formatter
+                    .date(from: String(line.dropFirst("#EXT-X-PROGRAM-DATE-TIME:".count)))
             } else if line.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") {
                 mediaSequence = Int(line.dropFirst("#EXT-X-MEDIA-SEQUENCE:".count))
             } else if line.hasPrefix("#EXT-X-TARGETDURATION:") {
@@ -1275,7 +1545,89 @@ struct LiveStreamDiagnostics: Equatable {
 }
 
 private enum MP4Timeline {
-    static func normalize(_ data: Data, subtracting offset: UInt64) -> Data { guard offset > 0 else { return data }; var value = data; let byteCount = value.count; value.withUnsafeMutableBytes { raw in guard let b = raw.bindMemory(to: UInt8.self).baseAddress else { return }; rewrite(b, length: byteCount, offset: 0, subtracting: offset) }; return value }
-    private static func rewrite(_ b: UnsafeMutablePointer<UInt8>, length: Int, offset: Int, subtracting adjustment: UInt64) { var p = offset; while p + 8 <= offset + length { let size = Int(read32(b, p)); guard size >= 8, p + size <= offset + length else { return }; if String(bytes: UnsafeBufferPointer(start: b + p + 4, count: 4), encoding: .ascii) == "tfdt", p + 16 <= offset + length { let version = b[p + 8]; if version == 1, p + 20 <= offset + length { write64(b, p + 12, max(read64(b, p + 12), adjustment) - adjustment) } else { write32(b, p + 12, UInt32(max(UInt64(read32(b, p + 12)), adjustment) - adjustment)) } } else if ["moof", "traf"].contains(String(bytes: UnsafeBufferPointer(start: b + p + 4, count: 4), encoding: .ascii) ?? "") { rewrite(b, length: size - 8, offset: p + 8, subtracting: adjustment) }; p += size } }
-    private static func read32(_ b: UnsafeMutablePointer<UInt8>, _ p: Int) -> UInt32 { UInt32(b[p]) << 24 | UInt32(b[p+1]) << 16 | UInt32(b[p+2]) << 8 | UInt32(b[p+3]) }; private static func read64(_ b: UnsafeMutablePointer<UInt8>, _ p: Int) -> UInt64 { UInt64(read32(b,p)) << 32 | UInt64(read32(b,p+4)) }; private static func write32(_ b: UnsafeMutablePointer<UInt8>, _ p: Int, _ n: UInt32) { b[p] = UInt8(truncatingIfNeeded: n >> 24); b[p+1] = UInt8(truncatingIfNeeded: n >> 16); b[p+2] = UInt8(truncatingIfNeeded: n >> 8); b[p+3] = UInt8(truncatingIfNeeded: n) }; private static func write64(_ b: UnsafeMutablePointer<UInt8>, _ p: Int, _ n: UInt64) { write32(b,p,UInt32(truncatingIfNeeded: n >> 32)); write32(b,p+4,UInt32(truncatingIfNeeded: n)) }
+    static func normalize(_ data: Data, subtracting offset: UInt64) -> Data { guard offset > 0
+        else { return data }; var value = data; let byteCount = value.count; value
+            .withUnsafeMutableBytes { raw in
+                guard let b = raw.bindMemory(to: UInt8.self).baseAddress else { return }; rewrite(
+                    b,
+                    length: byteCount,
+                    offset: 0,
+                    subtracting: offset
+                )
+            }; return value
+    }
+
+    private static func rewrite(
+        _ b: UnsafeMutablePointer<UInt8>,
+        length: Int,
+        offset: Int,
+        subtracting adjustment: UInt64
+    ) {
+        var p = offset; while p + 8 <= offset +
+            length
+        {
+            let size = Int(read32(b, p)); guard size >= 8,
+                                                p + size <= offset + length
+            else { return }; if String(
+                bytes: UnsafeBufferPointer(
+                    start: b + p + 4,
+                    count: 4
+                ),
+                encoding: .ascii
+            ) == "tfdt",
+                p + 16 <= offset +
+                length
+            { let version = b[p + 8]; if version == 1,
+                                         p + 20 <= offset +
+                                         length
+                { write64(
+                    b,
+                    p + 12,
+                    max(read64(b, p + 12), adjustment) - adjustment
+                ) } else { write32(
+                    b,
+                    p + 12,
+                    UInt32(max(UInt64(read32(b, p + 12)), adjustment) - adjustment)
+                )
+                }
+            } else if ["moof", "traf"]
+                .contains(String(
+                    bytes: UnsafeBufferPointer(start: b + p + 4, count: 4),
+                    encoding: .ascii
+                ) ??
+                    "")
+            { rewrite(b, length: size - 8, offset: p + 8, subtracting: adjustment)
+            }; p +=
+                size
+        }
+    }
+
+    private static func read32(_ b: UnsafeMutablePointer<UInt8>,
+                               _ p: Int) -> UInt32
+    { UInt32(b[p]) << 24 | UInt32(b[p + 1]) << 16 | UInt32(
+        b[p + 2]
+    ) << 8 |
+        UInt32(b[p + 3])
+    }; private static func read64(
+        _ b: UnsafeMutablePointer<UInt8>,
+        _ p: Int
+    ) -> UInt64 { UInt64(read32(b, p)) << 32 | UInt64(read32(b, p + 4))
+    }; private static func write32(
+        _ b: UnsafeMutablePointer<UInt8>,
+        _ p: Int,
+        _ n: UInt32
+    ) {
+        b[p] = UInt8(truncatingIfNeeded: n >> 24); b[p + 1] =
+            UInt8(truncatingIfNeeded: n >> 16); b[p + 2] =
+            UInt8(truncatingIfNeeded: n >> 8); b[p + 3] =
+            UInt8(truncatingIfNeeded: n)
+    }; private static func write64(
+        _ b: UnsafeMutablePointer<UInt8>,
+        _ p: Int,
+        _ n: UInt64
+    ) { write32(b, p, UInt32(truncatingIfNeeded: n >> 32)); write32(
+        b,
+        p + 4,
+        UInt32(truncatingIfNeeded: n)
+    ) }
 }

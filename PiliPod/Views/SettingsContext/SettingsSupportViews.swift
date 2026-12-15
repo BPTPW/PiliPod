@@ -9,13 +9,13 @@ struct SettingsCategoryRow: View {
     init(title: LocalizedStringKey, systemImage: String, tint: Color) {
         self.title = title
         self.systemImage = systemImage
-        self.imageName = nil
+        imageName = nil
         self.tint = tint
     }
 
     init(title: LocalizedStringKey, imageName: String, tint: Color) {
         self.title = title
-        self.systemImage = nil
+        systemImage = nil
         self.imageName = imageName
         self.tint = tint
     }

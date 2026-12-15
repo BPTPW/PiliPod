@@ -1,7 +1,7 @@
 import SwiftUI
 #if canImport(UIKit)
-import MediaPlayer
-import UIKit
+    import MediaPlayer
+    import UIKit
 #endif
 
 struct VideoPlayerPreviewDraftInfo {
@@ -163,9 +163,13 @@ struct VideoDetailPlayerSurfaceView: View {
 
             AVPlayerSurfaceView(player: player)
                 .id(playerViewID)
-            // Keep the renderer at the video's fitted size so the fullscreen
-            // canvas can expose the ambient background around it.
-            .frame(width: videoRenderSize.width, height: videoRenderSize.height, alignment: .center)
+                // Keep the renderer at the video's fitted size so the fullscreen
+                // canvas can expose the ambient background around it.
+                .frame(
+                    width: videoRenderSize.width,
+                    height: videoRenderSize.height,
+                    alignment: .center
+                )
 
             gestureOverlay
             danmakuOverlay
@@ -215,7 +219,9 @@ struct VideoDetailPlayerSurfaceView: View {
         .onChange(of: isFullscreen) { _, fullscreen in
             player.setAmbientModeVisible(fullscreen)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .subtitleSettingsDidChange)) { notification in
+        .onReceive(NotificationCenter.default
+            .publisher(for: .subtitleSettingsDidChange))
+        { notification in
             if let value = notification.object as? SubtitleSettings {
                 subtitleSettings = value
             }
@@ -505,14 +511,18 @@ struct VideoDetailPlayerSurfaceView: View {
                     let width = max(1, containerSize.width)
                     let ratio = Double(value.translation.width / width)
                     let delta = ratio * maxHorizontalSeekOffset
-                    let target = clampSeekTime(horizontalSeekBaseTime + delta, duration: effectiveDuration)
+                    let target = clampSeekTime(
+                        horizontalSeekBaseTime + delta,
+                        duration: effectiveDuration
+                    )
                     horizontalSeekPreviewTime = target
                     return
                 }
 
                 if dragInteractionMode == .brightnessAdjust {
                     let height = max(1, playerHeight)
-                    let delta = Double(-value.translation.height / height) * verticalBrightnessDragSensitivity
+                    let delta = Double(-value.translation.height / height) *
+                        verticalBrightnessDragSensitivity
                     let target = clampUnit(brightnessAdjustBaseValue + delta)
                     brightnessPreviewValue = target
                     setScreenBrightness(target)
@@ -521,7 +531,8 @@ struct VideoDetailPlayerSurfaceView: View {
 
                 if dragInteractionMode == .volumeAdjust {
                     let height = max(1, playerHeight)
-                    let delta = Double(-value.translation.height / height) * verticalBrightnessDragSensitivity
+                    let delta = Double(-value.translation.height / height) *
+                        verticalBrightnessDragSensitivity
                     let target = clampUnit(volumeAdjustBaseValue + delta)
                     volumePreviewValue = target
                     setSystemVolume(target)
@@ -551,7 +562,10 @@ struct VideoDetailPlayerSurfaceView: View {
                     let width = max(1, containerSize.width)
                     let ratio = Double(dx / width)
                     let delta = ratio * maxHorizontalSeekOffset
-                    let target = clampSeekTime(horizontalSeekBaseTime + delta, duration: effectiveDuration)
+                    let target = clampSeekTime(
+                        horizontalSeekBaseTime + delta,
+                        duration: effectiveDuration
+                    )
                     horizontalSeekPreviewTime = target
                     return
                 }
@@ -646,26 +660,31 @@ struct VideoDetailPlayerSurfaceView: View {
         )
     }
 
-    private func handleSnapshotChange(oldSnapshot: PlayerUIPlaybackSnapshot, snapshot: PlayerUIPlaybackSnapshot) {
-#if canImport(UIKit)
-        if oldSnapshot.isPlaying != snapshot.isPlaying {
-            lastNowPlayingSyncedSecond = Int(snapshot.currentTime.rounded(.down))
-            onPlaybackStateSync("player-snapshot-state-changed")
-        } else if snapshot.isPlaying {
-            let currentSecond = Int(snapshot.currentTime.rounded(.down))
-            if lastNowPlayingSyncedSecond != currentSecond {
-                lastNowPlayingSyncedSecond = currentSecond
-                onPlaybackStateSync("player-progress-changed")
+    private func handleSnapshotChange(
+        oldSnapshot: PlayerUIPlaybackSnapshot,
+        snapshot: PlayerUIPlaybackSnapshot
+    ) {
+        #if canImport(UIKit)
+            if oldSnapshot.isPlaying != snapshot.isPlaying {
+                lastNowPlayingSyncedSecond = Int(snapshot.currentTime.rounded(.down))
+                onPlaybackStateSync("player-snapshot-state-changed")
+            } else if snapshot.isPlaying {
+                let currentSecond = Int(snapshot.currentTime.rounded(.down))
+                if lastNowPlayingSyncedSecond != currentSecond {
+                    lastNowPlayingSyncedSecond = currentSecond
+                    onPlaybackStateSync("player-progress-changed")
+                }
             }
-        }
-        UIApplication.shared.isIdleTimerDisabled = snapshot.isPlaying
-#endif
+            UIApplication.shared.isIdleTimerDisabled = snapshot.isPlaying
+        #endif
         if !oldSnapshot.isPlaying && snapshot.isPlaying && controlsVisible {
             refreshControlsAutoHideIfNeeded()
         } else if oldSnapshot.isPlaying && !snapshot.isPlaying {
             hideControlsTask?.cancel()
         }
-        if !snapshot.isPlaying, snapshot.currentTime >= snapshot.duration - 0.05, snapshot.duration > 0 {
+        if !snapshot.isPlaying, snapshot.currentTime >= snapshot.duration - 0.05,
+           snapshot.duration > 0
+        {
             onPlaybackEnded()
         }
         handlePreviewDraft(snapshot.currentTime)
@@ -714,7 +733,7 @@ struct VideoDetailPlayerSurfaceView: View {
 
         hideControlsTask = Task { @MainActor in
             do {
-                try await Task.sleep(nanoseconds: 3000000000)
+                try await Task.sleep(nanoseconds: 3_000_000_000)
             } catch {
                 return
             }
@@ -792,11 +811,11 @@ struct VideoDetailPlayerSurfaceView: View {
         hideControlsTask?.cancel()
         controlsVisible = false
         player.setPlaybackRate(speedBoostMultiplier)
-#if canImport(UIKit)
-        let generator = UIImpactFeedbackGenerator(style: .rigid)
-        generator.prepare()
-        generator.impactOccurred()
-#endif
+        #if canImport(UIKit)
+            let generator = UIImpactFeedbackGenerator(style: .rigid)
+            generator.prepare()
+            generator.impactOccurred()
+        #endif
     }
 
     private func endSpeedBoostIfNeeded() {
@@ -832,7 +851,7 @@ struct VideoDetailPlayerSurfaceView: View {
         debugPanelRefreshTask = Task { @MainActor in
             while !Task.isCancelled, showDebugPanel {
                 do {
-                    try await Task.sleep(nanoseconds: 100000000)
+                    try await Task.sleep(nanoseconds: 100_000_000)
                 } catch {
                     return
                 }
@@ -881,18 +900,18 @@ struct VideoDetailPlayerSurfaceView: View {
         min(max(0, value), 1)
     }
 
-#if canImport(UIKit)
-    private func currentScreenBrightness() -> Double {
-        Double(UIScreen.main.brightness)
-    }
+    #if canImport(UIKit)
+        private func currentScreenBrightness() -> Double {
+            Double(UIScreen.main.brightness)
+        }
 
-    private func setScreenBrightness(_ value: Double) {
-        UIScreen.main.brightness = CGFloat(clampUnit(value))
-    }
-#else
-    private func currentScreenBrightness() -> Double { 0.5 }
-    private func setScreenBrightness(_ value: Double) { _ = value }
-#endif
+        private func setScreenBrightness(_ value: Double) {
+            UIScreen.main.brightness = CGFloat(clampUnit(value))
+        }
+    #else
+        private func currentScreenBrightness() -> Double { 0.5 }
+        private func setScreenBrightness(_ value: Double) { _ = value }
+    #endif
 
     private func currentSystemVolume() -> Double {
         clampUnit(systemVolumeControl.currentVolume)

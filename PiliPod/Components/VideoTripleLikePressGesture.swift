@@ -7,7 +7,7 @@ struct VideoTripleLikePressGesture: UIGestureRecognizerRepresentable {
     let onStarted: () -> Void
     let onFinished: () -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator {
         Coordinator(gesture: self)
     }
 
@@ -25,7 +25,10 @@ struct VideoTripleLikePressGesture: UIGestureRecognizerRepresentable {
         recognizer.isEnabled = isEnabled
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(
+        _ recognizer: UILongPressGestureRecognizer,
+        context: Context
+    ) {
         let coordinator = context.coordinator
         switch recognizer.state {
         case .began:
@@ -57,7 +60,7 @@ struct VideoTripleLikePressGesture: UIGestureRecognizerRepresentable {
             self.gesture = gesture
         }
 
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard gesture.isEnabled, let window = touch.window else { return false }
             let location = touch.location(in: window)
             // Reserve both physical edges for system navigation gestures.

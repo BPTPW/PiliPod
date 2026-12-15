@@ -7,7 +7,7 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 struct CommentCardView: View {
@@ -146,7 +146,7 @@ struct CommentCardView: View {
             ForEach(comment.pictures) { picture in
                 CachedAsyncImage(url: URL(string: picture.url)) { phase in
                     switch phase {
-                    case .success(let image):
+                    case let .success(image):
                         image
                             .resizable()
                             .scaledToFit()
@@ -236,7 +236,7 @@ struct CommentCardView: View {
             {
                 CachedAsyncImage(url: url) { phase in
                     switch phase {
-                    case .success(let image):
+                    case let .success(image):
                         image
                             .resizable()
                             .scaledToFill()
@@ -332,203 +332,206 @@ private struct EmoteRichTextView: View {
 }
 
 #if canImport(UIKit)
-private struct EmoteTextViewRepresentable: UIViewRepresentable {
-    let text: String
-    let emotes: [String: CommentEmote]
-    let fontTextStyle: UIFont.TextStyle
-    let highlightMentions: Bool
-    let usernamePrefix: String?
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.isEditable = false
-        view.isSelectable = false
-        view.isScrollEnabled = false
-        view.backgroundColor = .clear
-        view.textContainerInset = .zero
-        view.textContainer.lineFragmentPadding = 0
-        view.textContainer.lineBreakMode = .byWordWrapping
-        view.adjustsFontForContentSizeCategory = true
-        view.setContentCompressionResistancePriority(.required, for: .vertical)
-        return view
-    }
-
-    func updateUIView(_ uiView: UITextView, context: Context) {
-        let request = RenderRequest(
-            text: text,
-            emotes: emotes,
-            fontTextStyle: fontTextStyle,
-            highlightMentions: highlightMentions,
-            usernamePrefix: usernamePrefix
-        )
-        context.coordinator.render(request: request, on: uiView)
-    }
-
-    func sizeThatFits(
-        _ proposal: ProposedViewSize,
-        uiView: UITextView,
-        context: Context
-    ) -> CGSize? {
-        guard let width = proposal.width, width > 0 else { return nil }
-        let size = uiView.sizeThatFits(CGSize(width: width, height: 10_000))
-        return CGSize(width: width, height: ceil(size.height))
-    }
-
-    struct RenderRequest: Equatable {
+    private struct EmoteTextViewRepresentable: UIViewRepresentable {
         let text: String
         let emotes: [String: CommentEmote]
         let fontTextStyle: UIFont.TextStyle
         let highlightMentions: Bool
         let usernamePrefix: String?
-    }
 
-    final class Coordinator {
-        private var renderID = UUID()
-        private var loadingTask: Task<Void, Never>?
-
-        deinit {
-            loadingTask?.cancel()
+        func makeCoordinator() -> Coordinator {
+            Coordinator()
         }
 
-        func render(request: RenderRequest, on textView: UITextView) {
-            loadingTask?.cancel()
-            let currentID = UUID()
-            renderID = currentID
+        func makeUIView(context _: Context) -> UITextView {
+            let view = UITextView()
+            view.isEditable = false
+            view.isSelectable = false
+            view.isScrollEnabled = false
+            view.backgroundColor = .clear
+            view.textContainerInset = .zero
+            view.textContainer.lineFragmentPadding = 0
+            view.textContainer.lineBreakMode = .byWordWrapping
+            view.adjustsFontForContentSizeCategory = true
+            view.setContentCompressionResistancePriority(.required, for: .vertical)
+            return view
+        }
 
-            textView.attributedText = EmoteTextViewRepresentable.makeAttributedText(
-                request: request,
-                imageLookup: { EmoteImageStore.shared.image(for: $0) }
+        func updateUIView(_ uiView: UITextView, context: Context) {
+            let request = RenderRequest(
+                text: text,
+                emotes: emotes,
+                fontTextStyle: fontTextStyle,
+                highlightMentions: highlightMentions,
+                usernamePrefix: usernamePrefix
+            )
+            context.coordinator.render(request: request, on: uiView)
+        }
+
+        func sizeThatFits(
+            _ proposal: ProposedViewSize,
+            uiView: UITextView,
+            context _: Context
+        ) -> CGSize? {
+            guard let width = proposal.width, width > 0 else { return nil }
+            let size = uiView.sizeThatFits(CGSize(width: width, height: 10000))
+            return CGSize(width: width, height: ceil(size.height))
+        }
+
+        struct RenderRequest: Equatable {
+            let text: String
+            let emotes: [String: CommentEmote]
+            let fontTextStyle: UIFont.TextStyle
+            let highlightMentions: Bool
+            let usernamePrefix: String?
+        }
+
+        final class Coordinator {
+            private var renderID = UUID()
+            private var loadingTask: Task<Void, Never>?
+
+            deinit {
+                loadingTask?.cancel()
+            }
+
+            func render(request: RenderRequest, on textView: UITextView) {
+                loadingTask?.cancel()
+                let currentID = UUID()
+                renderID = currentID
+
+                textView.attributedText = EmoteTextViewRepresentable.makeAttributedText(
+                    request: request,
+                    imageLookup: { EmoteImageStore.shared.image(for: $0) }
+                )
+
+                let missingURLs = request.emotes
+                    .values
+                    .map(\.url)
+                    .filter { !$0.isEmpty && EmoteImageStore.shared.image(for: $0) == nil }
+                guard !missingURLs.isEmpty else { return }
+
+                loadingTask = Task {
+                    await EmoteImageStore.shared.prefetch(urlStrings: missingURLs)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard self.renderID == currentID else { return }
+                        textView.attributedText = EmoteTextViewRepresentable.makeAttributedText(
+                            request: request,
+                            imageLookup: { EmoteImageStore.shared.image(for: $0) }
+                        )
+                    }
+                }
+            }
+        }
+
+        private static func makeAttributedText(
+            request: RenderRequest,
+            imageLookup: (String) -> UIImage?
+        ) -> NSAttributedString {
+            let baseFont = UIFont.preferredFont(forTextStyle: request.fontTextStyle)
+            let baseColor = UIColor.label
+            let mutable = NSMutableAttributedString(
+                string: request.text,
+                attributes: [
+                    .font: baseFont,
+                    .foregroundColor: baseColor,
+                ]
             )
 
-            let missingURLs = request.emotes.values
-                .map(\.url)
-                .filter { !$0.isEmpty && EmoteImageStore.shared.image(for: $0) == nil }
-            guard !missingURLs.isEmpty else { return }
+            let sortedKeys = request.emotes.keys.sorted { $0.count > $1.count }
+            for key in sortedKeys where !key.isEmpty {
+                guard let emote = request.emotes[key], !emote.url.isEmpty else { continue }
+                let nsText = mutable.string as NSString
+                let ranges = nsText.ranges(of: key)
+                for range in ranges.reversed() {
+                    let attachment = NSTextAttachment()
+                    attachment.bounds = CGRect(x: 0, y: -4, width: 20, height: 20)
+                    attachment.image = imageLookup(emote.url) ?? placeholderEmoteImage()
+                    let imgAttr = NSAttributedString(attachment: attachment)
+                    mutable.replaceCharacters(in: range, with: imgAttr)
+                }
+            }
 
-            loadingTask = Task {
-                await EmoteImageStore.shared.prefetch(urlStrings: missingURLs)
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    guard self.renderID == currentID else { return }
-                    textView.attributedText = EmoteTextViewRepresentable.makeAttributedText(
-                        request: request,
-                        imageLookup: { EmoteImageStore.shared.image(for: $0) }
-                    )
+            if request.highlightMentions {
+                let pattern = #"\@[^\s@:：]+"#
+                if let regex = try? NSRegularExpression(pattern: pattern) {
+                    let all = NSRange(location: 0, length: (mutable.string as NSString).length)
+                    let color = UIColor(named: "BiliPink") ?? UIColor.systemPink
+                    for match in regex.matches(in: mutable.string, range: all) {
+                        mutable.addAttribute(.foregroundColor, value: color, range: match.range)
+                    }
+                }
+            }
+
+            if let usernamePrefix = request.usernamePrefix, !usernamePrefix.isEmpty {
+                let prefix = "\(usernamePrefix):"
+                let ns = mutable.string as NSString
+                let range = ns.range(of: prefix)
+                if range.location != NSNotFound {
+                    let color = UIColor(named: "BiliPink") ?? UIColor.systemPink
+                    mutable.addAttribute(.foregroundColor, value: color, range: range)
+                }
+            }
+
+            return mutable
+        }
+
+        private static func placeholderEmoteImage() -> UIImage {
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20))
+            return renderer.image { _ in
+                UIColor.systemGray4.setFill()
+                UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 20, height: 20),
+                             cornerRadius: 4).fill()
+                UIColor.systemGray2.setStroke()
+                UIBezierPath(roundedRect: CGRect(x: 1, y: 1, width: 18, height: 18),
+                             cornerRadius: 4).stroke()
+            }
+        }
+    }
+
+    private final class EmoteImageStore {
+        static let shared = EmoteImageStore()
+
+        private let cache = NSCache<NSString, UIImage>()
+        private init() {}
+
+        func image(for urlString: String) -> UIImage? {
+            cache.object(forKey: urlString as NSString)
+        }
+
+        func prefetch(urlStrings: [String]) async {
+            await withTaskGroup(of: Void.self) { group in
+                for urlString in Set(urlStrings) {
+                    group.addTask {
+                        await self.fetch(urlString: urlString)
+                    }
                 }
             }
         }
-    }
 
-    private static func makeAttributedText(
-        request: RenderRequest,
-        imageLookup: (String) -> UIImage?
-    ) -> NSAttributedString {
-        let baseFont = UIFont.preferredFont(forTextStyle: request.fontTextStyle)
-        let baseColor = UIColor.label
-        let mutable = NSMutableAttributedString(
-            string: request.text,
-            attributes: [
-                .font: baseFont,
-                .foregroundColor: baseColor
-            ]
-        )
-
-        let sortedKeys = request.emotes.keys.sorted { $0.count > $1.count }
-        for key in sortedKeys where !key.isEmpty {
-            guard let emote = request.emotes[key], !emote.url.isEmpty else { continue }
-            let nsText = mutable.string as NSString
-            let ranges = nsText.ranges(of: key)
-            for range in ranges.reversed() {
-                let attachment = NSTextAttachment()
-                attachment.bounds = CGRect(x: 0, y: -4, width: 20, height: 20)
-                attachment.image = imageLookup(emote.url) ?? placeholderEmoteImage()
-                let imgAttr = NSAttributedString(attachment: attachment)
-                mutable.replaceCharacters(in: range, with: imgAttr)
-            }
-        }
-
-        if request.highlightMentions {
-            let pattern = #"\@[^\s@:：]+"#
-            if let regex = try? NSRegularExpression(pattern: pattern) {
-                let all = NSRange(location: 0, length: (mutable.string as NSString).length)
-                let color = UIColor(named: "BiliPink") ?? UIColor.systemPink
-                for match in regex.matches(in: mutable.string, range: all) {
-                    mutable.addAttribute(.foregroundColor, value: color, range: match.range)
-                }
-            }
-        }
-
-        if let usernamePrefix = request.usernamePrefix, !usernamePrefix.isEmpty {
-            let prefix = "\(usernamePrefix):"
-            let ns = mutable.string as NSString
-            let range = ns.range(of: prefix)
-            if range.location != NSNotFound {
-                let color = UIColor(named: "BiliPink") ?? UIColor.systemPink
-                mutable.addAttribute(.foregroundColor, value: color, range: range)
-            }
-        }
-
-        return mutable
-    }
-
-    private static func placeholderEmoteImage() -> UIImage {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20))
-        return renderer.image { _ in
-            UIColor.systemGray4.setFill()
-            UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: 20, height: 20), cornerRadius: 4).fill()
-            UIColor.systemGray2.setStroke()
-            UIBezierPath(roundedRect: CGRect(x: 1, y: 1, width: 18, height: 18), cornerRadius: 4).stroke()
-        }
-    }
-}
-
-private final class EmoteImageStore {
-    static let shared = EmoteImageStore()
-
-    private let cache = NSCache<NSString, UIImage>()
-    private init() {}
-
-    func image(for urlString: String) -> UIImage? {
-        cache.object(forKey: urlString as NSString)
-    }
-
-    func prefetch(urlStrings: [String]) async {
-        await withTaskGroup(of: Void.self) { group in
-            for urlString in Set(urlStrings) {
-                group.addTask {
-                    await self.fetch(urlString: urlString)
-                }
+        private func fetch(urlString: String) async {
+            if cache.object(forKey: urlString as NSString) != nil { return }
+            guard let url = URL(string: urlString) else { return }
+            if let image = await SharedRemoteImageStore.shared.image(for: url) {
+                cache.setObject(image, forKey: urlString as NSString)
             }
         }
     }
 
-    private func fetch(urlString: String) async {
-        if cache.object(forKey: urlString as NSString) != nil { return }
-        guard let url = URL(string: urlString) else { return }
-        if let image = await SharedRemoteImageStore.shared.image(for: url) {
-            cache.setObject(image, forKey: urlString as NSString)
+    private extension NSString {
+        func ranges(of substring: String) -> [NSRange] {
+            var found: [NSRange] = []
+            var searchRange = NSRange(location: 0, length: length)
+            while true {
+                let range = self.range(of: substring, options: [], range: searchRange)
+                if range.location == NSNotFound { break }
+                found.append(range)
+                let nextLocation = range.location + range.length
+                searchRange = NSRange(location: nextLocation, length: length - nextLocation)
+            }
+            return found
         }
     }
-}
-
-private extension NSString {
-    func ranges(of substring: String) -> [NSRange] {
-        var found: [NSRange] = []
-        var searchRange = NSRange(location: 0, length: length)
-        while true {
-            let range = self.range(of: substring, options: [], range: searchRange)
-            if range.location == NSNotFound { break }
-            found.append(range)
-            let nextLocation = range.location + range.length
-            searchRange = NSRange(location: nextLocation, length: length - nextLocation)
-        }
-        return found
-    }
-}
 #endif
 
 #Preview {
@@ -543,7 +546,11 @@ private extension NSString {
                 ipLocation: "广东",
                 content: "这期节目观点很有意思，尤其是关于创作流程那一段，反复听了两遍。",
                 emotes: [:],
-                pictures: [CommentPicture(url: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp", width: 672, height: 378)],
+                pictures: [CommentPicture(
+                    url: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
+                    width: 672,
+                    height: 378
+                )],
                 likeCount: 128,
                 dislikeCount: 3,
                 isLiked: false,
@@ -551,7 +558,12 @@ private extension NSString {
                 isUpLikedByAuthor: true,
                 replies: [
                     CommentReplyItem(mid: 11, username: "听友A", content: "同感，这段讲得很通透。", emotes: [:]),
-                    CommentReplyItem(mid: 12, username: "听友B", content: "我更喜欢后半段关于工具的讨论。", emotes: [:])
+                    CommentReplyItem(
+                        mid: 12,
+                        username: "听友B",
+                        content: "我更喜欢后半段关于工具的讨论。",
+                        emotes: [:]
+                    ),
                 ],
                 replyCount: 4
             )

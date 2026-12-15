@@ -25,8 +25,8 @@ struct CacheStorageSummary {
 }
 
 enum CacheStorageService {
-    private static let sharedURLCacheMemoryCapacity = 32 * 1_024 * 1_024
-    private static let sharedURLCacheDiskCapacity = 160 * 1_024 * 1_024
+    private static let sharedURLCacheMemoryCapacity = 32 * 1024 * 1024
+    private static let sharedURLCacheDiskCapacity = 160 * 1024 * 1024
     private static let sharedURLCacheDiskPath = "PiliPodURLCache"
     private static let offlineCacheDirectoryName = "OfflineVideoCache"
 
@@ -51,7 +51,10 @@ enum CacheStorageService {
 
         let cachesDirectory = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
         let temporaryDirectory = fileManager.temporaryDirectory
-        let offlineCacheDirectory = cachesDirectory?.appendingPathComponent(offlineCacheDirectoryName, isDirectory: true)
+        let offlineCacheDirectory = cachesDirectory?.appendingPathComponent(
+            offlineCacheDirectoryName,
+            isDirectory: true
+        )
         let allCachesSize = directorySize(at: cachesDirectory)
         let offlineCacheSize = directorySize(at: offlineCacheDirectory)
 
@@ -88,7 +91,11 @@ enum CacheStorageService {
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(
             at: url,
-            includingPropertiesForKeys: [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey],
+            includingPropertiesForKeys: [
+                .isRegularFileKey,
+                .totalFileAllocatedSizeKey,
+                .fileAllocatedSizeKey,
+            ],
             options: [.skipsHiddenFiles]
         ) else {
             return 0
@@ -96,8 +103,12 @@ enum CacheStorageService {
 
         var total: Int64 = 0
         for case let fileURL as URL in enumerator {
-            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]),
-                  values.isRegularFile == true
+            guard let values = try? fileURL.resourceValues(forKeys: [
+                .isRegularFileKey,
+                .totalFileAllocatedSizeKey,
+                .fileAllocatedSizeKey,
+            ]),
+                values.isRegularFile == true
             else {
                 continue
             }
@@ -108,7 +119,10 @@ enum CacheStorageService {
         return total
     }
 
-    private static func clearDirectoryContents(at url: URL?, preserving names: Set<String> = []) throws {
+    private static func clearDirectoryContents(
+        at url: URL?,
+        preserving names: Set<String> = []
+    ) throws {
         guard let url else { return }
 
         let fileManager = FileManager.default

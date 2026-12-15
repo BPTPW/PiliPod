@@ -13,7 +13,8 @@ enum BiliIdConverter {
     private static let maxAid: Int64 = 1 << 51
     private static let base: Int64 = 58
     private static let prefix = "BV1"
-    private static let alphabet = Array("FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf".utf8)
+    private static let alphabet = Array("FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf"
+        .utf8)
     private static let decodeMap: [UInt8: Int64] = Dictionary(
         uniqueKeysWithValues: alphabet.enumerated().map { ($0.element, Int64($0.offset)) }
     )

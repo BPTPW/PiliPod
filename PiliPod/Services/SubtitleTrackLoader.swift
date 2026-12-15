@@ -60,18 +60,20 @@ final class SubtitleTrackLoader {
             else { throw URLError(.badServerResponse) }
 
             let document = try JSONDecoder().decode(SubtitleDocument.self, from: data)
-            cues = document.body.enumerated().compactMap { index, item in
-                guard item.to > item.from else { return nil }
-                let text = Self.normalizedText(item.content)
-                guard !text.isEmpty else { return nil }
-                return SubtitleCue(
-                    id: item.sid ?? index,
-                    start: item.from,
-                    end: item.to,
-                    text: text
-                )
-            }
-            .sorted { $0.start < $1.start }
+            cues = document.body
+                .enumerated()
+                .compactMap { index, item in
+                    guard item.to > item.from else { return nil }
+                    let text = Self.normalizedText(item.content)
+                    guard !text.isEmpty else { return nil }
+                    return SubtitleCue(
+                        id: item.sid ?? index,
+                        start: item.from,
+                        end: item.to,
+                        text: text
+                    )
+                }
+                .sorted { $0.start < $1.start }
         } catch is CancellationError {
             return
         } catch {
@@ -83,7 +85,9 @@ final class SubtitleTrackLoader {
     }
 
     private static func normalizedURL(from value: String?) -> URL? {
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty
+        else {
             return nil
         }
         let urlString = value.hasPrefix("//") ? "https:\(value)" : value

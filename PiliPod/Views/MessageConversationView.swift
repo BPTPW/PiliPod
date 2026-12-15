@@ -5,7 +5,7 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 struct MessageConversationView: View {
@@ -78,7 +78,7 @@ struct MessageConversationView: View {
                     .padding(.top, 52)
 
                 CachedAsyncImage(url: MessagePayload.url(from: session.avatarURL)) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image.resizable().scaledToFill()
                     } else {
                         Image(systemName: "person.fill")
@@ -118,7 +118,9 @@ struct MessageConversationView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 10) {
-                        ForEach(Array(messages.enumerated()), id: \.element.msgKey) { index, message in
+                        ForEach(Array(messages.enumerated()),
+                                id: \.element.msgKey)
+                        { index, message in
                             messageRow(message, at: index)
                                 .id(message.msgKey)
                         }
@@ -140,7 +142,8 @@ struct MessageConversationView: View {
     private func messageRow(_ message: Bilibili_Im_Type_Msg, at index: Int) -> some View {
         let isMine = message.senderUid == currentMID
         let previousSameSender = index > 0 && messages[index - 1].senderUid == message.senderUid
-        let nextSameSender = index + 1 < messages.count && messages[index + 1].senderUid == message.senderUid
+        let nextSameSender = index + 1 < messages.count && messages[index + 1].senderUid == message
+            .senderUid
 
         if let card = MessageCardPayload(message: message) {
             MessageCardView(
@@ -190,7 +193,7 @@ struct MessageConversationView: View {
                             .transition(.opacity)
                         }
                     }
-                }
+            }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -220,10 +223,11 @@ struct MessageConversationView: View {
         isLoading = true
         errorMessage = nil
         do {
-            messages = try await BiliAPI.shared.fetchPrivateMessageMessages(
-                talkerID: session.talkerID,
-                sessionType: session.sessionType
-            )
+            messages = try await BiliAPI.shared
+                .fetchPrivateMessageMessages(
+                    talkerID: session.talkerID,
+                    sessionType: session.sessionType
+                )
                 .filter { !$0.sysCancel && $0.msgStatus != 2 }
                 .sorted { lhs, rhs in
                     if lhs.msgSeqno == rhs.msgSeqno { return lhs.timestamp < rhs.timestamp }
@@ -237,7 +241,7 @@ struct MessageConversationView: View {
     }
 }
 
-private struct MessagePayload {
+private enum MessagePayload {
     static func dictionary(from raw: String) -> [String: Any]? {
         guard let data = raw.data(using: .utf8) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -406,24 +410,24 @@ private struct MessageCardCoverView: View {
     let url: URL?
 
     #if canImport(UIKit)
-    @State private var image: UIImage?
+        @State private var image: UIImage?
     #endif
     @State private var didFail = false
 
     var body: some View {
         ZStack {
             #if canImport(UIKit)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if didFail || url == nil {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else if didFail || url == nil {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
+            #else
                 Image(systemName: "photo")
                     .foregroundStyle(.secondary)
-            }
-            #else
-            Image(systemName: "photo")
-                .foregroundStyle(.secondary)
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -435,7 +439,7 @@ private struct MessageCardCoverView: View {
     @MainActor
     private func loadImage() async {
         #if canImport(UIKit)
-        image = nil
+            image = nil
         #endif
         didFail = false
 
@@ -446,14 +450,14 @@ private struct MessageCardCoverView: View {
         }
 
         #if canImport(UIKit)
-        guard let loadedImage = await SharedRemoteImageStore.shared.image(for: url) else {
-            print("[MessageCardCover] load failed")
-            didFail = true
-            return
-        }
-        image = loadedImage
+            guard let loadedImage = await SharedRemoteImageStore.shared.image(for: url) else {
+                print("[MessageCardCover] load failed")
+                didFail = true
+                return
+            }
+            image = loadedImage
         #else
-        didFail = true
+            didFail = true
         #endif
     }
 }
@@ -519,7 +523,10 @@ private struct MessageCardView: View {
         .frame(maxWidth: isEmbedded ? 292 : .infinity)
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .shadow(color: .black.opacity(0.1), radius: 3, y: 1)
-        .matchedTransitionSource(id: "conversationVideo.\(card.bvid ?? card.title)", in: heroNamespace)
+        .matchedTransitionSource(
+            id: "conversationVideo.\(card.bvid ?? card.title)",
+            in: heroNamespace
+        )
         .disabled(card.videoItem == nil)
         .opacity(card.videoItem == nil ? 0.9 : 1)
     }

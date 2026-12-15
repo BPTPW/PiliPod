@@ -53,7 +53,7 @@ struct SearchView: View {
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 12),
     ]
 
     var body: some View {
@@ -197,7 +197,10 @@ struct SearchView: View {
                 ForEach(SearchTab.allCases) { tab in
                     VStack(spacing: 6) {
                         Text(tab.rawValue)
-                            .font(.system(size: 16, weight: selectedTab == tab ? .semibold : .regular))
+                            .font(.system(
+                                size: 16,
+                                weight: selectedTab == tab ? .semibold : .regular
+                            ))
                             .foregroundStyle(selectedTab == tab ? .primary : .secondary)
 
                         Capsule()
@@ -225,7 +228,9 @@ struct SearchView: View {
     private var discoveryContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                if isLoadingDiscovery && trendingItems.isEmpty && recommendItems.isEmpty && searchHistory.isEmpty {
+                if isLoadingDiscovery && trendingItems.isEmpty && recommendItems
+                    .isEmpty && searchHistory.isEmpty
+                {
                     ProgressView("加载中…")
                         .frame(maxWidth: .infinity, minHeight: 180)
                 } else {
@@ -247,7 +252,7 @@ struct SearchView: View {
                                                let iconURL = httpsURL(from: iconString)
                                             {
                                                 CachedAsyncImage(url: iconURL) { phase in
-                                                    if case .success(let image) = phase {
+                                                    if case let .success(image) = phase {
                                                         image
                                                             .resizable()
                                                             .scaledToFit()
@@ -372,7 +377,8 @@ struct SearchView: View {
                                     UserSmallCardView(
                                         user: user.cardUser,
                                         onTap: {
-                                            selectedUserSpaceRoute = SearchUserSpaceRoute(mid: Int(user.mid))
+                                            selectedUserSpaceRoute =
+                                                SearchUserSpaceRoute(mid: Int(user.mid))
                                         }
                                     )
                                 }
@@ -530,7 +536,9 @@ struct SearchView: View {
                                 selectedUserSpaceRoute = SearchUserSpaceRoute(mid: Int(user.mid))
                             },
                             onVideoTap: { previewVideo in
-                                if let source = user.res.first(where: { $0.bvid == previewVideo.id }) {
+                                if let source = user.res
+                                    .first(where: { $0.bvid == previewVideo.id })
+                                {
                                     selectedVideo = source.toVideoItem(uploader: user.uname)
                                 }
                             }
@@ -793,7 +801,10 @@ struct SearchView: View {
         }
 
         do {
-            let payload = try await BiliAPI.shared.fetchTypedVideoSearch(keyword: keyword, page: page)
+            let payload = try await BiliAPI.shared.fetchTypedVideoSearch(
+                keyword: keyword,
+                page: page
+            )
             if append {
                 videoResults.append(contentsOf: payload.result)
             } else {
@@ -822,7 +833,10 @@ struct SearchView: View {
         }
 
         do {
-            let payload = try await BiliAPI.shared.fetchTypedUserSearch(keyword: keyword, page: page)
+            let payload = try await BiliAPI.shared.fetchTypedUserSearch(
+                keyword: keyword,
+                page: page
+            )
             if append {
                 userResults.append(contentsOf: payload.result)
             } else {
@@ -888,7 +902,10 @@ struct SearchView: View {
         .font(.system(size: 17))
     }
 
-    private func parseSuggestionSegments(from raw: String) -> [(text: String, isHighlighted: Bool)] {
+    private func parseSuggestionSegments(from raw: String) -> [(
+        text: String,
+        isHighlighted: Bool
+    )] {
         let pattern = #"<em class="suggest_high_light">(.*?)</em>"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return [(raw, false)]
@@ -998,7 +1015,9 @@ private struct SearchTextField: UIViewRepresentable {
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField,
+                      context _: Context) -> CGSize?
+    {
         guard let width = proposal.width, width.isFinite else { return nil }
         return CGSize(width: width, height: proposal.height ?? uiView.intrinsicContentSize.height)
     }
@@ -1036,7 +1055,7 @@ private struct SearchTextField: UIViewRepresentable {
             return false
         }
 
-        func textFieldDidBeginEditing(_ textField: UITextField) {
+        func textFieldDidBeginEditing(_: UITextField) {
             parent.isFocused = true
         }
 
@@ -1058,7 +1077,7 @@ private struct SearchHistoryFlowLayout: Layout {
     func sizeThatFits(
         proposal: ProposedViewSize,
         subviews: Subviews,
-        cache: inout Void
+        cache _: inout Void
     ) -> CGSize {
         let layout = makeLayout(for: proposal, subviews: subviews)
         return CGSize(width: layout.width, height: layout.height)
@@ -1068,7 +1087,7 @@ private struct SearchHistoryFlowLayout: Layout {
         in bounds: CGRect,
         proposal: ProposedViewSize,
         subviews: Subviews,
-        cache: inout Void
+        cache _: inout Void
     ) {
         let layout = makeLayout(
             for: ProposedViewSize(width: bounds.width, height: proposal.height),
@@ -1091,7 +1110,9 @@ private struct SearchHistoryFlowLayout: Layout {
         }
     }
 
-    private func makeLayout(for proposal: ProposedViewSize, subviews: Subviews) -> FlowLayoutResult {
+    private func makeLayout(for proposal: ProposedViewSize,
+                            subviews: Subviews) -> FlowLayoutResult
+    {
         let availableWidth = proposal.width ?? .greatestFiniteMagnitude
         let itemSizes = subviews.map { subview in
             let size = subview.sizeThatFits(ProposedViewSize(width: availableWidth, height: nil))
@@ -1115,7 +1136,11 @@ private struct SearchHistoryFlowLayout: Layout {
             }
 
             let x = currentX == 0 ? 0 : currentX + horizontalSpacing
-            items.append(FlowLayoutItem(index: index, origin: CGPoint(x: x, y: currentY), size: size))
+            items.append(FlowLayoutItem(
+                index: index,
+                origin: CGPoint(x: x, y: currentY),
+                size: size
+            ))
             currentX = x + size.width
             rowHeight = max(rowHeight, size.height)
             usedWidth = max(usedWidth, currentX)

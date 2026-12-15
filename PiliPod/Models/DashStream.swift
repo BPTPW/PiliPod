@@ -100,11 +100,17 @@ struct DashStream {
             let selectedStandardURL = standardCandidates[0]
             return DashStream(
                 videoURL: videoURL,
-                audioURL: dolbyEnabled ? (dolbyAudioURL ?? selectedStandardURL) : selectedStandardURL,
+                audioURL: dolbyEnabled ? (dolbyAudioURL ?? selectedStandardURL) :
+                    selectedStandardURL,
                 videoURLCandidates: videoURLCandidates,
-                audioURLCandidates: dolbyEnabled ? (dolbyAudioURLCandidates.isEmpty ? standardCandidates : dolbyAudioURLCandidates) : standardCandidates,
+                audioURLCandidates: dolbyEnabled ?
+                    (dolbyAudioURLCandidates
+                        .isEmpty ? standardCandidates : dolbyAudioURLCandidates) :
+                    standardCandidates,
                 originalVideoURLs: originalVideoURLs,
-                originalAudioURLs: dolbyEnabled ? (originalDolbyAudioURLs.isEmpty ? originalAudioURLs : originalDolbyAudioURLs) : originalAudioURLs,
+                originalAudioURLs: dolbyEnabled ?
+                    (originalDolbyAudioURLs.isEmpty ? originalAudioURLs : originalDolbyAudioURLs) :
+                    originalAudioURLs,
                 qualityCode: qualityCode,
                 videoCodec: videoCodec,
                 audioCodec: dolbyEnabled ? (dolbyAudioCodec ?? audioCodec) : audioCodec,
@@ -114,7 +120,8 @@ struct DashStream {
                 videoBitrate: videoBitrate,
                 audioBitrate: dolbyEnabled ? (dolbyAudioBitrate ?? audioBitrate) : audioBitrate,
                 videoSegmentBase: videoSegmentBase,
-                audioSegmentBase: dolbyEnabled ? (dolbyAudioSegmentBase ?? audioSegmentBase) : audioSegmentBase,
+                audioSegmentBase: dolbyEnabled ? (dolbyAudioSegmentBase ?? audioSegmentBase) :
+                    audioSegmentBase,
                 dolbyAudioURL: dolbyAudioURL,
                 dolbyAudioURLCandidates: dolbyAudioURLCandidates,
                 originalDolbyAudioURLs: originalDolbyAudioURLs,
@@ -188,8 +195,10 @@ struct DashStream {
             backups: Array(originalDolbyAudioURLs.dropFirst()),
             route: route
         )
-        let selectedAudioCandidates = isDolbyEnabled && !dolbyCandidates.isEmpty ? dolbyCandidates : audioCandidates
-        let selectedAudioURLs = isDolbyEnabled && !originalDolbyAudioURLs.isEmpty ? originalDolbyAudioURLs : originalAudioURLs
+        let selectedAudioCandidates = isDolbyEnabled && !dolbyCandidates
+            .isEmpty ? dolbyCandidates : audioCandidates
+        let selectedAudioURLs = isDolbyEnabled && !originalDolbyAudioURLs
+            .isEmpty ? originalDolbyAudioURLs : originalAudioURLs
         let selectedAudioURL = selectedAudioCandidates[0]
         return DashStream(
             videoURL: videoCandidates[0],
@@ -207,7 +216,8 @@ struct DashStream {
             videoBitrate: videoBitrate,
             audioBitrate: isDolbyEnabled ? (dolbyAudioBitrate ?? audioBitrate) : audioBitrate,
             videoSegmentBase: videoSegmentBase,
-            audioSegmentBase: isDolbyEnabled ? (dolbyAudioSegmentBase ?? audioSegmentBase) : audioSegmentBase,
+            audioSegmentBase: isDolbyEnabled ? (dolbyAudioSegmentBase ?? audioSegmentBase) :
+                audioSegmentBase,
             dolbyAudioURL: dolbyCandidates.first,
             dolbyAudioURLCandidates: dolbyCandidates,
             originalDolbyAudioURLs: originalDolbyAudioURLs,
@@ -325,7 +335,8 @@ class DashStreamSelector {
         let fallbackCodes = data.data.acceptQuality.isEmpty
             ? Array(streamableCodes)
             : data.data.acceptQuality
-        let resolvedCodes = codes.isEmpty ? fallbackCodes.filter { streamableCodes.contains($0) } : codes
+        let resolvedCodes = codes.isEmpty ? fallbackCodes
+            .filter { streamableCodes.contains($0) } : codes
 
         return resolvedCodes.map { code in
             let label = qualityLabel(for: code)
@@ -437,23 +448,35 @@ class DashStreamSelector {
         audioSegmentBase: DASHSegmentBase?,
         dolbyAudio: DASHAudio?
     ) -> DashStream? {
-        guard let videoPrimary = URL(string: video.baseUrl), let audioPrimary = URL(string: audio.baseUrl) else {
+        guard let videoPrimary = URL(string: video.baseUrl),
+              let audioPrimary = URL(string: audio.baseUrl)
+        else {
             return nil
         }
         let videoBackups = (video.backupUrl ?? []).compactMap(URL.init(string:))
         let audioBackups = (audio.backupUrl ?? []).compactMap(URL.init(string:))
         let route = AudioVideoSettingsStore.load().playbackCDNRoute
-        let videoCandidates = PlaybackCDNPlanner.candidates(primary: videoPrimary, backups: videoBackups, route: route)
-        let audioCandidates = PlaybackCDNPlanner.candidates(primary: audioPrimary, backups: audioBackups, route: route)
+        let videoCandidates = PlaybackCDNPlanner.candidates(
+            primary: videoPrimary,
+            backups: videoBackups,
+            route: route
+        )
+        let audioCandidates = PlaybackCDNPlanner.candidates(
+            primary: audioPrimary,
+            backups: audioBackups,
+            route: route
+        )
         let dolbyPrimary = dolbyAudio.flatMap { URL(string: $0.baseUrl) }
         let dolbyBackups = dolbyAudio?.backupUrl?.compactMap(URL.init(string:)) ?? []
         let dolbyOriginalURLs = dolbyPrimary.map { [$0] + dolbyBackups } ?? []
         let dolbyCandidates = dolbyPrimary.map {
             PlaybackCDNPlanner.candidates(primary: $0, backups: dolbyBackups, route: route)
         } ?? []
-        guard let videoURL = videoCandidates.first, let audioURL = audioCandidates.first else { return nil }
+        guard let videoURL = videoCandidates.first,
+              let audioURL = audioCandidates.first else { return nil }
 
-        PlaybackCDNProbeURLStore.shared.update([videoPrimary] + videoBackups + [audioPrimary] + audioBackups)
+        PlaybackCDNProbeURLStore.shared
+            .update([videoPrimary] + videoBackups + [audioPrimary] + audioBackups)
         if route == .automatic {
             let originalURLs = [videoPrimary] + videoBackups + [audioPrimary] + audioBackups
             Task { @MainActor in

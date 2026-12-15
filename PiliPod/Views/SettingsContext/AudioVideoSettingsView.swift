@@ -67,7 +67,10 @@ private struct AudioVideoSettingsView: View {
                         titleFor: \.title
                     )
                 } label: {
-                    selectionRow(title: "移动网络默认画质", value: settings.cellularLiveDefaultQuality.title)
+                    selectionRow(
+                        title: "移动网络默认画质",
+                        value: settings.cellularLiveDefaultQuality.title
+                    )
                 }
             }
 

@@ -54,7 +54,7 @@ final class LoginViewModel: ObservableObject {
 
     func handleLoginStatus(_ status: BiliLoginStatus) async {
         switch status {
-        case .success(let data):
+        case let .success(data):
             let saved = authService.persistLogin(data: data)
             if saved {
                 loginSucceeded = true
@@ -64,7 +64,7 @@ final class LoginViewModel: ObservableObject {
                 print("登录成功但保存失败")
             }
 
-        case .needGeetest(let recaptchaToken, let gt, let challenge):
+        case let .needGeetest(recaptchaToken, gt, challenge):
             print("触发人机验证风控！")
             geetestContext = GeetestContext(
                 recaptchaToken: recaptchaToken,
@@ -72,7 +72,7 @@ final class LoginViewModel: ObservableObject {
                 challenge: challenge
             )
 
-        case .needPhoneVerify(let context):
+        case let .needPhoneVerify(context):
             phoneVerifyContext = PhoneVerifyContext(
                 tmpCode: context.tmpCode,
                 requestId: context.requestId,
@@ -82,7 +82,7 @@ final class LoginViewModel: ObservableObject {
             )
             phoneVerifyMessage = nil
 
-        case .failed(let code, let message):
+        case let .failed(code, message):
             let messageText = "[\(code)] \(message)"
             errorMessage = messageText
             print("登录失败：\(messageText)")
@@ -119,9 +119,9 @@ final class LoginViewModel: ObservableObject {
 
         let preCaptureRes = await authService.preCapture()
         switch preCaptureRes {
-        case .failure(let error):
+        case let .failure(error):
             phoneVerifyMessage = "获取极验参数失败：\(error.localizedDescription)"
-        case .success(let pre):
+        case let .success(pre):
             geetestContext = GeetestContext(
                 recaptchaToken: pre.recaptchaToken,
                 gt: pre.gt,
@@ -153,13 +153,13 @@ final class LoginViewModel: ObservableObject {
         )
 
         switch sendRes {
-        case .success(let captchaKey):
+        case let .success(captchaKey):
             phoneVerifyMessage = "短信验证码已发送，请查收"
             if var context = phoneVerifyContext {
                 context.captchaKey = captchaKey
                 phoneVerifyContext = context
             }
-        case .failure(let error):
+        case let .failure(error):
             phoneVerifyMessage = "发送短信验证码失败：\(error.localizedDescription)"
         }
     }
@@ -189,9 +189,9 @@ final class LoginViewModel: ObservableObject {
         )
 
         switch verifyRes {
-        case .failure(let error):
+        case let .failure(error):
             phoneVerifyMessage = "验证短信失败：\(error.localizedDescription)"
-        case .success(let oauthCode):
+        case let .success(oauthCode):
             let status = await authService.oauth2AccessToken(code: oauthCode)
             await handleLoginStatus(status)
             if loginSucceeded {

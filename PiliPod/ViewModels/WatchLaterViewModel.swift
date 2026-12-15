@@ -16,7 +16,7 @@ final class WatchLaterViewModel: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
-        guard (force || !hasLoadedOnce), !isLoading else { return }
+        guard force || !hasLoadedOnce, !isLoading else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }

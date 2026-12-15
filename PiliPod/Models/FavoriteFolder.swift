@@ -105,16 +105,16 @@ struct FavoriteResourceItem: Codable {
 
 extension VideoItem {
     init(from item: FavoriteResourceItem) {
-        self.bvid = item.bvid ?? ""
-        self.cid = nil
-        self.cover = (item.cover ?? "").replacingOccurrences(of: "http://", with: "https://")
-        self.title = item.title
-        self.playCount = Self.formatCount(item.cntInfo?.play ?? 0)
-        self.danmakuCount = Self.formatCount(item.cntInfo?.danmaku ?? 0)
-        self.uploader = item.upper?.name ?? ""
-        self.duration = item.duration ?? 0
-        self.progressSeconds = nil
-        self.publishTimeText = Self.formatTimestamp(item.favTime)
-        self.bottomRcmdReasonText = nil
+        bvid = item.bvid ?? ""
+        cid = nil
+        cover = (item.cover ?? "").replacingOccurrences(of: "http://", with: "https://")
+        title = item.title
+        playCount = Self.formatCount(item.cntInfo?.play ?? 0)
+        danmakuCount = Self.formatCount(item.cntInfo?.danmaku ?? 0)
+        uploader = item.upper?.name ?? ""
+        duration = item.duration ?? 0
+        progressSeconds = nil
+        publishTimeText = Self.formatTimestamp(item.favTime)
+        bottomRcmdReasonText = nil
     }
 }

@@ -210,6 +210,7 @@ struct VideoDetailData: Codable {
         var seen = Set([owner.mid])
         return [owner] + staff.filter { $0.mid > 0 && seen.insert($0.mid).inserted }
     }
+
     let pages: [VideoPage]
     let pic: String
     let videos: Int

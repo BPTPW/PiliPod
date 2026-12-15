@@ -124,7 +124,8 @@ struct PrivateMessageSession: Identifiable, Hashable, Sendable {
                 : restSession.groupCover)
         lastMessageContent = restSession.lastMsg?.content ?? ""
         lastMessageType = restSession.lastMsg?.msgType ?? 0
-        lastMessageTimestamp = restSession.lastMsg?.timestamp ?? restSession.sessionTimestamp / 1_000_000
+        lastMessageTimestamp = restSession.lastMsg?.timestamp ?? restSession
+            .sessionTimestamp / 1_000_000
         unreadCount = restSession.unreadCount
     }
 }
@@ -156,10 +157,14 @@ struct PrivateMessageRESTSession: Decodable, Sendable {
         sessionType = try container.decode(UInt32.self, forKey: .sessionType)
         groupName = try container.decodeIfPresent(String.self, forKey: .groupName) ?? ""
         groupCover = try container.decodeIfPresent(String.self, forKey: .groupCover) ?? ""
-        sessionTimestamp = try container.decodeIfPresent(UInt64.self, forKey: .sessionTimestamp) ?? 0
+        sessionTimestamp = try container
+            .decodeIfPresent(UInt64.self, forKey: .sessionTimestamp) ?? 0
         unreadCount = try container.decodeIfPresent(UInt32.self, forKey: .unreadCount) ?? 0
         lastMsg = try container.decodeIfPresent(PrivateMessageRESTMessage.self, forKey: .lastMsg)
-        accountInfo = try container.decodeIfPresent(PrivateMessageRESTAccountInfo.self, forKey: .accountInfo)
+        accountInfo = try container.decodeIfPresent(
+            PrivateMessageRESTAccountInfo.self,
+            forKey: .accountInfo
+        )
     }
 }
 
@@ -194,7 +199,10 @@ struct PrivateMessageRESTMessagesData: Decodable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        messages = try container.decodeIfPresent([PrivateMessageRESTDetailMessage].self, forKey: .messages) ?? []
+        messages = try container.decodeIfPresent(
+            [PrivateMessageRESTDetailMessage].self,
+            forKey: .messages
+        ) ?? []
     }
 }
 
@@ -234,7 +242,8 @@ struct PrivateMessageRESTDetailMessage: Decodable, Sendable {
         timestamp = try container.decodeIfPresent(UInt64.self, forKey: .timestamp) ?? 0
         messageKey = try container.decodeIfPresent(UInt64.self, forKey: .messageKey) ?? 0
         status = try container.decodeIfPresent(UInt32.self, forKey: .status) ?? 0
-        isSystemCancelled = try container.decodeIfPresent(Bool.self, forKey: .isSystemCancelled) ?? false
+        isSystemCancelled = try container
+            .decodeIfPresent(Bool.self, forKey: .isSystemCancelled) ?? false
     }
 
     var protobufMessage: Bilibili_Im_Type_Msg {
@@ -264,7 +273,10 @@ struct PrivateMessageRESTSessionsData: Decodable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        sessionList = try container.decodeIfPresent([PrivateMessageRESTSession].self, forKey: .sessionList) ?? []
+        sessionList = try container.decodeIfPresent(
+            [PrivateMessageRESTSession].self,
+            forKey: .sessionList
+        ) ?? []
     }
 }
 

@@ -90,8 +90,8 @@ enum FeedCardItem: Identifiable {
 
     var id: String {
         switch self {
-        case .video(let model): return "video_\(model.bvid)"
-        case .live(let model): return "live_\(model.roomId)"
+        case let .video(model): return "video_\(model.bvid)"
+        case let .live(model): return "live_\(model.roomId)"
         }
     }
 }

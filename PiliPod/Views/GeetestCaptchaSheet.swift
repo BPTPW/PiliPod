@@ -59,7 +59,7 @@ private struct GeetestWebView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_: WKWebView, context _: Context) {}
 
     private var htmlTemplate: String {
         """
@@ -134,7 +134,7 @@ private struct GeetestWebView: UIViewRepresentable {
         }
 
         func userContentController(
-            _ userContentController: WKUserContentController,
+            _: WKUserContentController,
             didReceive message: WKScriptMessage
         ) {
             if message.name == "log", let payload = message.body as? [String: Any] {

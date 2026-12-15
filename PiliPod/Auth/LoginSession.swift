@@ -25,7 +25,7 @@ final class LoginSession: ObservableObject {
         var items: [String] = [
             "SESSDATA=\(c.SESSDATA)",
             "bili_jct=\(c.bili_jct)",
-            "DedeUserID=\(c.DedeUserID)"
+            "DedeUserID=\(c.DedeUserID)",
         ]
 
         if let sid = c.sid {

@@ -9,15 +9,15 @@ import SwiftUI
 struct AVPlayerSurfaceView: UIViewRepresentable {
     let player: PlaybackSession
 
-    func makeUIView(context: Context) -> AVPlayerSurfaceHostView {
+    func makeUIView(context _: Context) -> AVPlayerSurfaceHostView {
         AVPlayerSurfaceHostView(player: player)
     }
 
-    func updateUIView(_ uiView: AVPlayerSurfaceHostView, context: Context) {
+    func updateUIView(_ uiView: AVPlayerSurfaceHostView, context _: Context) {
         uiView.player = player
     }
 
-    static func dismantleUIView(_ uiView: AVPlayerSurfaceHostView, coordinator: ()) {
+    static func dismantleUIView(_ uiView: AVPlayerSurfaceHostView, coordinator _: ()) {
         uiView.layer.sublayers?.forEach { layer in
             if layer is AVPlayerLayer { layer.removeFromSuperlayer() }
         }
@@ -40,7 +40,7 @@ final class AVPlayerSurfaceHostView: UIView {
         player.attachAVPlayer(to: self)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder _: NSCoder) { nil }
 
     override func layoutSubviews() {
         super.layoutSubviews()

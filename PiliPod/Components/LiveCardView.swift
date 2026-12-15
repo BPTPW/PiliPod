@@ -26,7 +26,7 @@ struct LiveCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
                 CachedAsyncImage(url: URL(string: model.coverURL)) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image
                             .resizable()
                             .scaledToFill()
@@ -61,7 +61,7 @@ struct LiveCardView: View {
                     )
                     .padding(6)
             }
-            .overlay(alignment: .bottomLeading){
+            .overlay(alignment: .bottomLeading) {
                 if let badgeText = model.badgeText, !badgeText.isEmpty {
                     Text(badgeText)
                         .font(.system(size: 12))
@@ -87,7 +87,7 @@ struct LiveCardView: View {
 
                 HStack(alignment: .center, spacing: 8) {
                     CachedAsyncImage(url: URL(string: model.faceURL)) { phase in
-                        if case .success(let image) = phase {
+                        if case let .success(image) = phase {
                             image
                                 .resizable()
                                 .scaledToFill()
@@ -141,7 +141,7 @@ struct LiveCardView: View {
     LiveCardView(
         model: LiveCardModel(
             roomId: "226000",
-            uid: 123456,
+            uid: 123_456,
             title: "实时直播间标题示例",
             coverURL: "https://picsum.photos/400/250",
             onlineCount: "1.2万",

@@ -73,8 +73,8 @@ private struct SubtitleSettingsView: View {
                 .scrollDisabled(true)
 
                 VStack(spacing: 12) {
-                SubtitlePreviewImage(name: "PreviewImageLight", settings: settings)
-                SubtitlePreviewImage(name: "PreviewImageDark", settings: settings)
+                    SubtitlePreviewImage(name: "PreviewImageLight", settings: settings)
+                    SubtitlePreviewImage(name: "PreviewImageDark", settings: settings)
                 }
                 .padding(.horizontal, 16)
             }

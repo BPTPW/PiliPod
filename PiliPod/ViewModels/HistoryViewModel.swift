@@ -42,7 +42,9 @@ final class HistoryViewModel: ObservableObject {
             hasMore = shouldLoadMore(items: items, cursor: page.cursor)
             hasLoadedOnce = true
         } catch {
-            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?
+                .code == .cancelled
+            {
                 // 下拉刷新任务可能因手势结束或页面离开而被取消，不应清空现有列表。
                 return
             }
@@ -87,7 +89,9 @@ final class HistoryViewModel: ObservableObject {
             nextCursor = page.cursor
             hasMore = shouldLoadMore(items: items, cursor: page.cursor)
         } catch {
-            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?
+                .code == .cancelled
+            {
                 return
             }
             ErrorLogService.record(error, context: "加载更多观看历史")

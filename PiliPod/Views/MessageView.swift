@@ -22,9 +22,19 @@ struct MessageView: View {
 
     private var categories: [MessageCategory] {
         [
-            MessageCategory(id: "reply", title: "回复", icon: "message", count: viewModel.unreadReplyCount),
+            MessageCategory(
+                id: "reply",
+                title: "回复",
+                icon: "message",
+                count: viewModel.unreadReplyCount
+            ),
             MessageCategory(id: "at", title: "@我", icon: "at", count: viewModel.unreadAtCount),
-            MessageCategory(id: "like", title: "收到喜欢", icon: "hand.thumbsup", count: viewModel.unreadLikeCount)
+            MessageCategory(
+                id: "like",
+                title: "收到喜欢",
+                icon: "hand.thumbsup",
+                count: viewModel.unreadLikeCount
+            ),
         ]
     }
 
@@ -34,7 +44,8 @@ struct MessageView: View {
                 HStack(spacing: 10) {
                     ForEach(categories) { category in
                         Button {
-                            selectedCategory = category.id == "reply" ? .reply : category.id == "at" ? .at : .like
+                            selectedCategory = category.id == "reply" ? .reply : category
+                                .id == "at" ? .at : .like
                         } label: {
                             VStack(spacing: 7) {
                                 ZStack(alignment: .topTrailing) {
@@ -49,7 +60,10 @@ struct MessageView: View {
                                             .padding(.horizontal, 4)
                                             .frame(minWidth: 15, minHeight: 15)
                                             .background(.red, in: Capsule())
-                                            .overlay { Capsule().stroke(.regularMaterial, lineWidth: 1) }
+                                            .overlay { Capsule().stroke(
+                                                .regularMaterial,
+                                                lineWidth: 1
+                                            ) }
                                             .offset(x: 10, y: -8)
                                     }
                                 }
@@ -63,7 +77,10 @@ struct MessageView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.primary)
-                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .glassEffect(
+                            .regular.interactive(),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        )
                     }
                 }
                 .padding(.horizontal, 16)
@@ -148,7 +165,7 @@ private struct PrivateMessageSessionRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             CachedAsyncImage(url: URL(string: session.avatarURL)) { phase in
-                if case .success(let image) = phase {
+                if case let .success(image) = phase {
                     image
                         .resizable()
                         .scaledToFill()

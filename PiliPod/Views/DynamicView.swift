@@ -50,7 +50,10 @@ struct DynamicView: View {
                 .frame(maxWidth: .infinity, minHeight: 240)
         } else if let error = viewModel.errorMessage, viewModel.items.isEmpty {
             VStack(spacing: 12) {
-                Text(error).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(error)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                 Button("重试") { Task { await viewModel.refresh() } }
                     .buttonStyle(.borderedProminent)
             }

@@ -83,7 +83,7 @@ struct FollowingListView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
-                
+
                 Menu {
                     ForEach(FollowingListViewModel.SortOption.allCases) { option in
                         Button {

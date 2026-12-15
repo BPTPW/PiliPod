@@ -66,7 +66,8 @@ public class BiliDeviceConfig {
     public let deviceName = "Phone"
     public let devicePlatform = "Android14vivo"
     public let statistics = "{\"appId\":1,\"platform\":3,\"version\":\"7.30.0\",\"abtest\":\"\"}"
-    public let userAgent = "Mozilla/5.0 BiliDroid/7.30.0 (bbcallen@gmail.com) os/android model/vivo mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/14 network/2"
+    public let userAgent =
+        "Mozilla/5.0 BiliDroid/7.30.0 (bbcallen@gmail.com) os/android model/vivo mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/14 network/2"
 }
 
 // MARK: - 4. 核心登录服务
@@ -133,11 +134,15 @@ public class BiliAuthService {
             let keyInfo = try await fetchOAuth2Key()
 
             // 2. 加密密码 (hash + password)
-            let encryptedPassword = try rsaEncrypt(payload: keyInfo.hash + password, publicKeyPEM: keyInfo.key)
+            let encryptedPassword = try rsaEncrypt(
+                payload: keyInfo.hash + password,
+                publicKeyPEM: keyInfo.key
+            )
 
             // 3. 动态生成 dt 并加密（与 loginByPwd 一致：字段内预编码）
             let dtRaw = generateRandomString(length: 16)
-            let dtEncrypted = try rsaEncrypt(payload: dtRaw, publicKeyPEM: keyInfo.key).biliUrlEncoded()
+            let dtEncrypted = try rsaEncrypt(payload: dtRaw, publicKeyPEM: keyInfo.key)
+                .biliUrlEncoded()
 
             // 4. 组装参数（按 loginByPwd 对齐）
             var params: [String: String] = [
@@ -163,7 +168,7 @@ public class BiliAuthService {
                 "permission": "ALL",
                 "platform": config.platform,
                 "statistics": config.statistics,
-                "ts": String(Int(Date().timeIntervalSince1970))
+                "ts": String(Int(Date().timeIntervalSince1970)),
             ]
 
             // 5. 如果触发了风控，回填验证码凭证
@@ -180,10 +185,14 @@ public class BiliAuthService {
             params["sign"] = generateSign(for: params)
 
             // 7. 发起网络请求
-            let loginUrl = URL(string: "https://passport.bilibili.com/x/passport-login/oauth2/login")!
+            let loginUrl =
+                URL(string: "https://passport.bilibili.com/x/passport-login/oauth2/login")!
             var request = URLRequest(url: loginUrl)
             request.httpMethod = "POST"
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.setValue(
+                "application/x-www-form-urlencoded",
+                forHTTPHeaderField: "Content-Type"
+            )
             request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
             request.setValue(config.buvid, forHTTPHeaderField: "buvid")
             request.setValue("prod", forHTTPHeaderField: "env")
@@ -192,7 +201,10 @@ public class BiliAuthService {
             request.setValue("", forHTTPHeaderField: "x-bili-aurora-eid")
             request.setValue("", forHTTPHeaderField: "x-bili-aurora-zone")
             request.setValue("cronet", forHTTPHeaderField: "bili-http-engine")
-            request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "content-type")
+            request.setValue(
+                "application/x-www-form-urlencoded; charset=utf-8",
+                forHTTPHeaderField: "content-type"
+            )
             request.setValue("https://www.bilibili.com", forHTTPHeaderField: "referer")
 
             let bodyString = makeOrderedBodyString(from: params)
@@ -226,7 +238,8 @@ public class BiliAuthService {
                    let components = URLComponents(url: verifyURL, resolvingAgainstBaseURL: false),
                    let items = components.queryItems
                 {
-                    let recaptcha = items.first(where: { $0.name == "recaptcha_token" })?.value ?? ""
+                    let recaptcha = items.first(where: { $0.name == "recaptcha_token" })?
+                        .value ?? ""
                     let gt = items.first(where: { $0.name == "gee_gt" })?.value ?? ""
                     let challenge = items.first(where: { $0.name == "gee_challenge" })?.value ?? ""
                     if !recaptcha.isEmpty, !gt.isEmpty, !challenge.isEmpty {
@@ -249,7 +262,7 @@ public class BiliAuthService {
         let url = URL(string: "https://passport.bilibili.com/api/oauth2/getKey")!
         var params: [String: String] = [
             "appkey": appKey,
-            "ts": String(Int(Date().timeIntervalSince1970))
+            "ts": String(Int(Date().timeIntervalSince1970)),
         ]
         params["sign"] = generateSign(for: params)
 
@@ -280,7 +293,8 @@ public class BiliAuthService {
             let encodedKey = key.biliUrlEncoded()
             let encodedValue = value.biliUrlEncoded()
             return encodedValue.isEmpty ? encodedKey : "\(encodedKey)=\(encodedValue)"
-        }.joined(separator: "&")
+        }
+        .joined(separator: "&")
         let digest = Insecure.MD5.hash(data: (paramString + appSecret).data(using: .utf8) ?? Data())
         return digest.map { String(format: "%02hhx", $0) }.joined()
     }
@@ -299,7 +313,8 @@ public class BiliAuthService {
             let encodedKey = key.biliUrlEncoded()
             let encodedValue = value.biliUrlEncoded()
             return encodedValue.isEmpty ? encodedKey : "\(encodedKey)=\(encodedValue)"
-        }.joined(separator: "&")
+        }
+        .joined(separator: "&")
     }
 
     private func generateRandomString(length: Int) -> String {
@@ -308,17 +323,35 @@ public class BiliAuthService {
     }
 
     private func rsaEncrypt(payload: String, publicKeyPEM: String) throws -> String {
-        guard let dataToEncrypt = payload.data(using: .utf8) else { throw NSError(domain: "RSA", code: -1) }
+        guard let dataToEncrypt = payload.data(using: .utf8) else { throw NSError(
+            domain: "RSA",
+            code: -1
+        ) }
         let keyString = publicKeyPEM
             .replacingOccurrences(of: "-----BEGIN PUBLIC KEY-----", with: "")
             .replacingOccurrences(of: "-----END PUBLIC KEY-----", with: "")
             .replacingOccurrences(of: "\n", with: "")
 
-        guard let keyData = Data(base64Encoded: keyString) else { throw NSError(domain: "RSA", code: -2) }
-        let options: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeyClass as String: kSecAttrKeyClassPublic]
+        guard let keyData = Data(base64Encoded: keyString) else { throw NSError(
+            domain: "RSA",
+            code: -2
+        ) }
+        let options: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeyClass as String: kSecAttrKeyClassPublic,
+        ]
         var error: Unmanaged<CFError>?
-        guard let secKey = SecKeyCreateWithData(keyData as CFData, options as CFDictionary, &error) else { throw NSError(domain: "RSA", code: -3) }
-        guard let encryptedData = SecKeyCreateEncryptedData(secKey, .rsaEncryptionPKCS1, dataToEncrypt as CFData, &error) as Data? else { throw NSError(domain: "RSA", code: -4) }
+        guard let secKey = SecKeyCreateWithData(keyData as CFData, options as CFDictionary, &error)
+        else { throw NSError(
+            domain: "RSA",
+            code: -3
+        ) }
+        guard let encryptedData = SecKeyCreateEncryptedData(
+            secKey,
+            .rsaEncryptionPKCS1,
+            dataToEncrypt as CFData,
+            &error
+        ) as Data? else { throw NSError(domain: "RSA", code: -4) }
         return encryptedData.base64EncodedString()
     }
 
@@ -334,7 +367,10 @@ public class BiliAuthService {
         let url = URL(string: "https://passport.bilibili.com/x/safecenter/captcha/pre")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "application/x-www-form-urlencoded; charset=utf-8",
+            forHTTPHeaderField: "Content-Type"
+        )
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(config.buvid, forHTTPHeaderField: "buvid")
         request.setValue("prod", forHTTPHeaderField: "env")
@@ -344,7 +380,7 @@ public class BiliAuthService {
 
         var params: [String: String] = [
             "appkey": appKey,
-            "ts": String(Int(Date().timeIntervalSince1970))
+            "ts": String(Int(Date().timeIntervalSince1970)),
         ]
         params["sign"] = generateSign(for: params)
         request.httpBody = makeOrderedBodyString(from: params).data(using: .utf8)
@@ -352,7 +388,11 @@ public class BiliAuthService {
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return .failure(NSError(domain: "Auth", code: -2001, userInfo: [NSLocalizedDescriptionKey: "preCapture 解析失败"]))
+                return .failure(NSError(
+                    domain: "Auth",
+                    code: -2001,
+                    userInfo: [NSLocalizedDescriptionKey: "preCapture 解析失败"]
+                ))
             }
             let code = json["code"] as? Int ?? -2001
             guard code == 0,
@@ -362,7 +402,11 @@ public class BiliAuthService {
                   let challenge = payload["gee_challenge"] as? String
             else {
                 let msg = json["message"] as? String ?? "preCapture 请求失败"
-                return .failure(NSError(domain: "Auth", code: code, userInfo: [NSLocalizedDescriptionKey: msg]))
+                return .failure(NSError(
+                    domain: "Auth",
+                    code: code,
+                    userInfo: [NSLocalizedDescriptionKey: msg]
+                ))
             }
             return .success(BiliPreCaptchaData(recaptchaToken: token, gt: gt, challenge: challenge))
         } catch {
@@ -388,20 +432,27 @@ public class BiliAuthService {
             "gee_validate": geeValidate,
             "recaptcha_token": recaptchaToken,
             "appkey": appKey,
-            "ts": String(Int(Date().timeIntervalSince1970))
+            "ts": String(Int(Date().timeIntervalSince1970)),
         ]
         params["sign"] = generateSign(for: params)
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "application/x-www-form-urlencoded; charset=utf-8",
+            forHTTPHeaderField: "Content-Type"
+        )
         request.setValue(refererURL, forHTTPHeaderField: "Referer")
         request.httpBody = makeOrderedBodyString(from: params).data(using: .utf8)
 
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return .failure(NSError(domain: "Auth", code: -2002, userInfo: [NSLocalizedDescriptionKey: "发送短信解析失败"]))
+                return .failure(NSError(
+                    domain: "Auth",
+                    code: -2002,
+                    userInfo: [NSLocalizedDescriptionKey: "发送短信解析失败"]
+                ))
             }
             let code = json["code"] as? Int ?? -2002
             guard code == 0,
@@ -409,7 +460,11 @@ public class BiliAuthService {
                   let captchaKey = payload["captcha_key"] as? String
             else {
                 let msg = json["message"] as? String ?? "发送短信失败"
-                return .failure(NSError(domain: "Auth", code: code, userInfo: [NSLocalizedDescriptionKey: msg]))
+                return .failure(NSError(
+                    domain: "Auth",
+                    code: code,
+                    userInfo: [NSLocalizedDescriptionKey: msg]
+                ))
             }
             return .success(captchaKey)
         } catch {
@@ -434,20 +489,27 @@ public class BiliAuthService {
             "source": source,
             "captcha_key": captchaKey,
             "appkey": appKey,
-            "ts": String(Int(Date().timeIntervalSince1970))
+            "ts": String(Int(Date().timeIntervalSince1970)),
         ]
         params["sign"] = generateSign(for: params)
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "application/x-www-form-urlencoded; charset=utf-8",
+            forHTTPHeaderField: "Content-Type"
+        )
         request.setValue(refererURL, forHTTPHeaderField: "Referer")
         request.httpBody = makeOrderedBodyString(from: params).data(using: .utf8)
 
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return .failure(NSError(domain: "Auth", code: -2003, userInfo: [NSLocalizedDescriptionKey: "短信验证解析失败"]))
+                return .failure(NSError(
+                    domain: "Auth",
+                    code: -2003,
+                    userInfo: [NSLocalizedDescriptionKey: "短信验证解析失败"]
+                ))
             }
             let retCode = json["code"] as? Int ?? -2003
             guard retCode == 0,
@@ -455,7 +517,11 @@ public class BiliAuthService {
                   let oauthCode = payload["code"] as? String
             else {
                 let msg = json["message"] as? String ?? "短信验证失败"
-                return .failure(NSError(domain: "Auth", code: retCode, userInfo: [NSLocalizedDescriptionKey: msg]))
+                return .failure(NSError(
+                    domain: "Auth",
+                    code: retCode,
+                    userInfo: [NSLocalizedDescriptionKey: msg]
+                ))
             }
             return .success(oauthCode)
         } catch {
@@ -475,13 +541,16 @@ public class BiliAuthService {
             "mobi_app": config.mobiApp,
             "platform": config.platform,
             "appkey": appKey,
-            "ts": String(Int(Date().timeIntervalSince1970))
+            "ts": String(Int(Date().timeIntervalSince1970)),
         ]
         params["sign"] = generateSign(for: params)
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "application/x-www-form-urlencoded; charset=utf-8",
+            forHTTPHeaderField: "Content-Type"
+        )
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(config.buvid, forHTTPHeaderField: "buvid")
         request.setValue("prod", forHTTPHeaderField: "env")
@@ -521,7 +590,10 @@ public class BiliAuthService {
             return .failed(code: -2006, message: "手机号验证参数解析失败")
         }
 
-        let infoURL = URL(string: "https://passport.bilibili.com/x/safecenter/user/info?tmp_code=\(tmpCode.biliUrlEncoded())")!
+        let infoURL =
+            URL(
+                string: "https://passport.bilibili.com/x/safecenter/user/info?tmp_code=\(tmpCode.biliUrlEncoded())"
+            )!
         var request = URLRequest(url: infoURL)
         request.httpMethod = "GET"
         request.setValue(config.userAgent, forHTTPHeaderField: "User-Agent")

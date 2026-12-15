@@ -30,10 +30,12 @@ struct UserLargeCardView: View {
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
 
-                            Text("\(formatCount(user.followerCount))粉丝  \(formatCount(user.videoCount))视频")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            Text(
+                                "\(formatCount(user.followerCount))粉丝  \(formatCount(user.videoCount))视频"
+                            )
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                         }
 
                         Spacer(minLength: 0)
@@ -81,7 +83,7 @@ struct UserLargeCardView: View {
         Group {
             if let avatarURL = normalizedHTTPSURL(from: user.avatarURL) {
                 CachedAsyncImage(url: avatarURL) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image
                             .resizable()
                             .scaledToFill()
@@ -113,7 +115,7 @@ struct UserLargeCardView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 CachedAsyncImage(url: normalizedHTTPSURL(from: video.coverURL)) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image
                             .resizable()
                             .scaledToFill()
@@ -205,7 +207,7 @@ struct SearchUserLargeCardVideo: Identifiable, Hashable {
                     coverURL: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
                     title: "一次讲清楚 4K、6K 和 8K 在真实拍摄里的区别",
                     publishTimeText: "2026-05-19"
-                )
+                ),
             ]
         )
         .padding(16)

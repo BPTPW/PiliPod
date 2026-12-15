@@ -9,7 +9,11 @@ struct VideoDetailScrollLayout {
 }
 
 extension EnvironmentValues {
-    @Entry var videoDetailScrollLayout = VideoDetailScrollLayout(range: 0, fraction: .constant(0), isActive: false)
+    @Entry var videoDetailScrollLayout = VideoDetailScrollLayout(
+        range: 0,
+        fraction: .constant(0),
+        isActive: false
+    )
 }
 
 /// Keeps the native scroll viewport stationary while the player and tab bar move above it.
@@ -25,7 +29,11 @@ struct VideoDetailScrollView<Content: View>: View {
             let remaining = layout.range - layout.collapsed
             ScrollView {
                 content()
-                    .frame(maxWidth: .infinity, minHeight: geometry.size.height + remaining, alignment: .top)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: geometry.size.height + remaining,
+                        alignment: .top
+                    )
                     .padding(.top, layout.range)
             }
             .scrollPosition($position)

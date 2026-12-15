@@ -136,8 +136,8 @@ class VideoDetailViewModel {
         self.cid = cid
         self.title = title
         self.cover = cover
-        self.requestedInitialSeekTime = initialSeekTime
-        self.player = PlaybackSession()
+        requestedInitialSeekTime = initialSeekTime
+        player = PlaybackSession()
     }
 
     // MARK: - Load Video Data
@@ -310,13 +310,19 @@ class VideoDetailViewModel {
                 }
             }
 
-            if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: resolvedPlaybackCID) ?? preferredCachedAsset {
+            if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(
+                bvid: bvid,
+                cid: resolvedPlaybackCID
+            ) ?? preferredCachedAsset {
                 await MainActor.run {
                     self.danmakuElements = OfflineCacheStorage.loadDanmakuElements(
                         bvid: bvid,
                         cid: cachedAsset.item.cid
                     )
-                    self.loadedDanmakuSegments = Set(1 ... max(1, Int(ceil(Double(max(cachedAsset.item.duration, 1)) / 360.0))))
+                    self.loadedDanmakuSegments = Set(1 ... max(
+                        1,
+                        Int(ceil(Double(max(cachedAsset.item.duration, 1)) / 360.0))
+                    ))
                 }
             } else {
                 // 先加载第一包弹幕，供后续渲染层接入
@@ -338,7 +344,8 @@ class VideoDetailViewModel {
                     await MainActor.run {
                         // 初始关系可能晚于用户操作返回，不能覆盖已提交的更改。
                         if !self.didUpdateReaction {
-                            self.confirmedReaction = relation.like ? .like : (relation.dislike ? .dislike : .neutral)
+                            self.confirmedReaction = relation
+                                .like ? .like : (relation.dislike ? .dislike : .neutral)
                         }
                         if !self.didUpdateCoins {
                             self.confirmedUserCoins = relation.coin
@@ -356,7 +363,10 @@ class VideoDetailViewModel {
                 await loadRelatedVideos()
             }
 
-            if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: playbackCid) ?? preferredCachedAsset {
+            if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(
+                bvid: bvid,
+                cid: playbackCid
+            ) ?? preferredCachedAsset {
                 await MainActor.run {
                     startup.mark("使用离线缓存播放链接")
                     self.playUrlData = nil
@@ -365,7 +375,7 @@ class VideoDetailViewModel {
                             id: cachedAsset.item.qualityCode,
                             code: cachedAsset.item.qualityCode,
                             label: cachedAsset.item.qualityLabel
-                        )
+                        ),
                     ]
                     self.selectedQualityCode = cachedAsset.item.qualityCode
                     self.isDolbyEnabled = false
@@ -374,7 +384,11 @@ class VideoDetailViewModel {
                     self.isLoading = false
 
                     if let player = self.player {
-                        player.play(stream: cachedAsset.stream, initialSeekTime: self.initialSeekTime, startup: startup)
+                        player.play(
+                            stream: cachedAsset.stream,
+                            initialSeekTime: self.initialSeekTime,
+                            startup: startup
+                        )
                         player.setPlaybackRate(self.selectedPlaybackRate)
                     }
                 }
@@ -408,7 +422,8 @@ class VideoDetailViewModel {
 
                 await startup.mark("DASH 流选择完成")
                 await MainActor.run {
-                    let useDefaultDolby = playbackSettings.defaultDolbyAudioEnabled && stream.supportsDolby
+                    let useDefaultDolby = playbackSettings.defaultDolbyAudioEnabled && stream
+                        .supportsDolby
                     self.playUrlData = playUrlResponse
                     self.qualityOptions = options
                     self.selectedQualityCode = quality
@@ -418,7 +433,11 @@ class VideoDetailViewModel {
                     self.isLoading = false
 
                     if let player = self.player {
-                        player.play(stream: self.dashStream!, initialSeekTime: self.initialSeekTime, startup: startup)
+                        player.play(
+                            stream: self.dashStream!,
+                            initialSeekTime: self.initialSeekTime,
+                            startup: startup
+                        )
                         player.setPlaybackRate(self.selectedPlaybackRate)
                     }
                 }
@@ -634,13 +653,16 @@ class VideoDetailViewModel {
                         id: cachedAsset.item.qualityCode,
                         code: cachedAsset.item.qualityCode,
                         label: cachedAsset.item.qualityLabel
-                    )
+                    ),
                 ]
                 selectedQualityCode = cachedAsset.item.qualityCode
                 dashStream = cachedAsset.stream
                 videoShotMetadata = nil
                 danmakuElements = OfflineCacheStorage.loadDanmakuElements(bvid: bvid, cid: page.cid)
-                loadedDanmakuSegments = Set(1 ... max(1, Int(ceil(Double(max(page.duration, 1)) / 360.0))))
+                loadedDanmakuSegments = Set(1 ... max(
+                    1,
+                    Int(ceil(Double(max(page.duration, 1)) / 360.0))
+                ))
                 loadingDanmakuSegments = []
                 danmakuSegmentIndex = 1
                 danmakuCID = page.cid
@@ -709,7 +731,8 @@ class VideoDetailViewModel {
             playUrlData = playUrlResponse
             qualityOptions = options
             selectedQualityCode = resolvedQuality
-            let useDefaultDolby = AudioVideoSettingsStore.load().defaultDolbyAudioEnabled && stream.supportsDolby
+            let useDefaultDolby = AudioVideoSettingsStore.load().defaultDolbyAudioEnabled && stream
+                .supportsDolby
             isDolbyEnabled = useDefaultDolby
             dashStream = stream.applying(dolbyEnabled: useDefaultDolby)
             videoShotMetadata = nil
@@ -785,7 +808,8 @@ class VideoDetailViewModel {
         player = newPlayer
         playerRebuildToken = UUID()
 
-        newPlayer.play(stream: stream.applying(route: AudioVideoSettingsStore.load().playbackCDNRoute))
+        newPlayer
+            .play(stream: stream.applying(route: AudioVideoSettingsStore.load().playbackCDNRoute))
         newPlayer.setPlaybackRate(resumeRate)
 
         // Restore after readiness with retries; fixed delay is too flaky on rotation.
@@ -811,7 +835,7 @@ class VideoDetailViewModel {
             if player.duration > 0 || player.currentTime > 0 {
                 break
             }
-            try? await Task.sleep(nanoseconds: 100000000)
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
 
         player.seek(to: targetTime)
@@ -825,7 +849,7 @@ class VideoDetailViewModel {
 
         // One more correction pass to reduce occasional drift after stream rebuild.
         for _ in 0 ..< 6 {
-            try? await Task.sleep(nanoseconds: 120000000)
+            try? await Task.sleep(nanoseconds: 120_000_000)
             if abs(player.currentTime - targetTime) <= 1.0 {
                 break
             }
@@ -917,10 +941,13 @@ class VideoDetailViewModel {
 
         if isPlayingOfflineCache {
             danmakuListCID = targetCID
-            danmakuListElements = OfflineCacheStorage.loadDanmakuElements(bvid: bvid, cid: targetCID)
-                .sorted { lhs, rhs in
-                    lhs.progress == rhs.progress ? lhs.id < rhs.id : lhs.progress < rhs.progress
-                }
+            danmakuListElements = OfflineCacheStorage.loadDanmakuElements(
+                bvid: bvid,
+                cid: targetCID
+            )
+            .sorted { lhs, rhs in
+                lhs.progress == rhs.progress ? lhs.id < rhs.id : lhs.progress < rhs.progress
+            }
             danmakuListIsLoading = false
             danmakuListError = nil
             hasMoreDanmakuListSegments = false
@@ -1012,7 +1039,8 @@ class VideoDetailViewModel {
             Double(danmakuListSegmentCount)
         ))
         while nextDanmakuListSegmentIndex <= targetSegment {
-            guard !Task.isCancelled, cid == targetCID, danmakuListCID == targetCID else { return false }
+            guard !Task.isCancelled, cid == targetCID,
+                  danmakuListCID == targetCID else { return false }
             let previousIndex = nextDanmakuListSegmentIndex
             await loadNextDanmakuListSegment()
             guard !Task.isCancelled, cid == targetCID, danmakuListCID == targetCID,
@@ -1117,7 +1145,9 @@ class VideoDetailViewModel {
     }
 
     private func warmVideoShotSpriteSheetsIfNeeded() {
-        guard let spriteSheetURLs = videoShotMetadata?.spriteSheetURLs, !spriteSheetURLs.isEmpty else {
+        guard let spriteSheetURLs = videoShotMetadata?.spriteSheetURLs,
+              !spriteSheetURLs.isEmpty
+        else {
             return
         }
 
@@ -1281,7 +1311,7 @@ class VideoDetailViewModel {
     @MainActor
     func coin(multiply: Int) {
         guard aid != 0, !isCoinLoading, !isTripleLikeRequesting,
-              (1...2).contains(multiply), userCoinCount + multiply <= 2 else { return }
+              (1 ... 2).contains(multiply), userCoinCount + multiply <= 2 else { return }
 
         let isSending = pendingCoins > 0
         pendingCoins += multiply
@@ -1322,7 +1352,8 @@ class VideoDetailViewModel {
             isFavorited: isFavorited
         )
 
-        guard !isTripleLikeRequesting, pendingReaction == nil, pendingCoins == 0, aid != 0 else { return previousState }
+        guard !isTripleLikeRequesting, pendingReaction == nil, pendingCoins == 0,
+              aid != 0 else { return previousState }
 
         isTripleLikeRequesting = true
         defer { isTripleLikeRequesting = false }
@@ -1420,27 +1451,28 @@ class VideoDetailViewModel {
 
     // MARK: - History Report
 
-	    func startHistoryReporting() {
+    func startHistoryReporting() {
         guard !isPlayingOfflineCache else { return }
         historyReportStartTask?.cancel()
         historyReportTimer?.invalidate()
         historyReportTimer = nil
 
         historyReportStartTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 1000000000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard let self, !Task.isCancelled, let player = self.player else { return }
 
-	            self.reportHistoryIfNeeded(with: player)
+            self.reportHistoryIfNeeded(with: player)
 
-	            self.historyReportTimer = Timer.scheduledTimer(
-	                withTimeInterval: TimeInterval(AudioVideoSettingsStore.load().historyReportInterval),
-	                repeats: true
-	            ) { [weak self] _ in
-	                guard let self, let currentPlayer = self.player else { return }
-	                self.reportHistoryIfNeeded(with: currentPlayer)
-	            }
-	        }
-	    }
+            self.historyReportTimer = Timer.scheduledTimer(
+                withTimeInterval: TimeInterval(AudioVideoSettingsStore.load()
+                    .historyReportInterval),
+                repeats: true
+            ) { [weak self] _ in
+                guard let self, let currentPlayer = self.player else { return }
+                self.reportHistoryIfNeeded(with: currentPlayer)
+            }
+        }
+    }
 
     private func reportHistoryIfNeeded(with player: PlaybackSession) {
         guard !isPlayingOfflineCache else { return }

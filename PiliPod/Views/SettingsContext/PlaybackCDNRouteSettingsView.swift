@@ -140,7 +140,8 @@ struct PlaybackCDNRouteSettingsView: View {
 
     private func resultColor(for result: PlaybackCDNProbeResult) -> Color {
         if result.didSucceed { return result.isWeakReference ? .yellow : .green }
-        if result.isWeakReference, result.httpStatusCode == 403 || result.httpStatusCode == 959 { return .yellow }
+        if result.isWeakReference,
+           result.httpStatusCode == 403 || result.httpStatusCode == 959 { return .yellow }
         if result.httpStatusCode != nil { return .yellow }
         return .red
     }
@@ -160,7 +161,10 @@ private struct PlaybackCDNAutoTestRecordView: View {
             if let record {
                 Section {
                     LabeledContent("测试时间") {
-                        Text(record.testedAt, format: .dateTime.year().month().day().hour().minute().second())
+                        Text(
+                            record.testedAt,
+                            format: .dateTime.year().month().day().hour().minute().second()
+                        )
                     }
                     LabeledContent("最终选择") {
                         Text(record.selectedRoute.title)
@@ -208,7 +212,8 @@ private struct PlaybackCDNAutoTestRecordView: View {
 
     private func resultColor(for result: PlaybackCDNProbeResult) -> Color {
         if result.didSucceed { return result.isWeakReference ? .yellow : .green }
-        if result.isWeakReference, result.httpStatusCode == 403 || result.httpStatusCode == 959 { return .yellow }
+        if result.isWeakReference,
+           result.httpStatusCode == 403 || result.httpStatusCode == 959 { return .yellow }
         if result.httpStatusCode != nil { return .yellow }
         return .red
     }

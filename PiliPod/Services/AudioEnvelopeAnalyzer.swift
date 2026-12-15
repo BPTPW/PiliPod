@@ -1,5 +1,5 @@
-import AVFoundation
 import Accelerate
+import AVFoundation
 
 struct AudioEnvelopeFrame: Sendable {
     let time: TimeInterval
@@ -43,7 +43,10 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
         task = nil
     }
 
-    private static func materializeAudio(stream: DashStream, headers: [String: String]) async throws -> MaterializedAudio {
+    private static func materializeAudio(stream: DashStream,
+                                         headers: [String: String]) async throws
+        -> MaterializedAudio
+    {
         if stream.audioURL.isFileURL {
             return MaterializedAudio(url: stream.audioURL, isTemporary: false)
         }
@@ -60,13 +63,14 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
         guard !segments.isEmpty else { throw EnvelopeError.emptySegments }
 
         var data = Data()
-        data.append(try await fetch(stream.audioURL, range: initialization, headers: headers))
+        try data.append(await fetch(stream.audioURL, range: initialization, headers: headers))
         for segment in segments {
             try Task.checkCancellation()
-            data.append(try await fetch(stream.audioURL, range: segment.range, headers: headers))
+            try data.append(await fetch(stream.audioURL, range: segment.range, headers: headers))
         }
 
-        let url = FileManager.default.temporaryDirectory
+        let url = FileManager.default
+            .temporaryDirectory
             .appendingPathComponent("pilipod-audio-\(UUID().uuidString)", isDirectory: false)
             .appendingPathExtension("mp4")
         try data.write(to: url, options: .atomic)
@@ -88,7 +92,7 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
                 AVLinearPCMIsBigEndianKey: false,
                 AVLinearPCMIsNonInterleaved: false,
                 AVLinearPCMBitDepthKey: 32,
-                AVSampleRateKey: 22_050
+                AVSampleRateKey: 22050,
             ]
         )
         output.alwaysCopiesSampleData = false
@@ -127,13 +131,13 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
             guard count >= frameCount else { continue }
             let channels = max(count / frameCount, 1)
             let rawPointer = UnsafeMutableRawPointer(pointer).assumingMemoryBound(to: Float.self)
-            for frameIndex in 0..<frameCount {
+            for frameIndex in 0 ..< frameCount {
                 if windowStartTime == nil {
                     windowStartTime = timestamp + Double(frameIndex) / sampleRate
                 }
                 let sampleStart = frameIndex * channels
                 var frameSumOfSquares: Float = 0
-                for channel in 0..<channels {
+                for channel in 0 ..< channels {
                     let value = rawPointer[sampleStart + channel]
                     frameSumOfSquares += value * value
                 }
@@ -188,13 +192,17 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
         frameCount = 0
     }
 
-    private static func fetch(_ url: URL, range: ByteRange, headers: [String: String]) async throws -> Data {
+    private static func fetch(_ url: URL, range: ByteRange,
+                              headers: [String: String]) async throws -> Data
+    {
         var request = URLRequest(url: url)
         request.setValue("bytes=\(range.start)-\(range.end)", forHTTPHeaderField: "Range")
         request.timeoutInterval = 20
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse,
+              (200 ... 299).contains(http.statusCode)
+        else {
             throw EnvelopeError.networkResponse
         }
         return data
@@ -217,7 +225,8 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
         while position + 8 <= bytes.count {
             let size = Int(u32(bytes, position))
             guard size >= 8 else { throw EnvelopeError.invalidIndex }
-            if String(bytes: bytes[(position + 4)..<(position + 8)], encoding: .ascii) == "sidx" { break }
+            if String(bytes: bytes[(position + 4) ..< (position + 8)], encoding: .ascii) ==
+                "sidx" { break }
             position += size
         }
         guard position + 32 <= bytes.count else { throw EnvelopeError.invalidIndex }
@@ -240,17 +249,20 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
         var mediaOffset = offset + Int64(position) + boxSize + firstOffset
         var tick = earliest
         var result: [IndexedSegment] = []
-        for _ in 0..<count {
+        for _ in 0 ..< count {
             guard cursor + 12 <= bytes.count else { break }
             let info = u32(bytes, cursor); cursor += 4
             let duration = u32(bytes, cursor); cursor += 4
             cursor += 4
-            let length = Int64(info & 0x7fff_ffff)
+            let length = Int64(info & 0x7FFF_FFFF)
             guard length > 0, info & 0x8000_0000 == 0 else {
                 mediaOffset += max(length, 0)
                 continue
             }
-            result.append(IndexedSegment(range: ByteRange(start: mediaOffset, end: mediaOffset + length - 1)))
+            result.append(IndexedSegment(range: ByteRange(
+                start: mediaOffset,
+                end: mediaOffset + length - 1
+            )))
             tick += UInt64(duration)
             mediaOffset += length
         }
@@ -262,7 +274,9 @@ final class AudioEnvelopeAnalyzer: @unchecked Sendable {
     }
 
     private static func u32(_ bytes: [UInt8], _ index: Int) -> UInt32 {
-        UInt32(bytes[index]) << 24 | UInt32(bytes[index + 1]) << 16 | UInt32(bytes[index + 2]) << 8 | UInt32(bytes[index + 3])
+        UInt32(bytes[index]) << 24 | UInt32(bytes[index + 1]) << 16 | UInt32(bytes[index + 2]) <<
+            8 |
+            UInt32(bytes[index + 3])
     }
 
     private static func u64(_ bytes: [UInt8], _ index: Int) -> UInt64 {

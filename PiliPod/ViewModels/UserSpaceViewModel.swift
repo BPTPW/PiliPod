@@ -72,7 +72,8 @@ final class UserSpaceViewModel: ObservableObject {
     }
 
     func loadMoreDynamics() async {
-        guard let mid = dynamicMid, !dynamicIsLoading, dynamicHasMore, let offset = dynamicOffset else { return }
+        guard let mid = dynamicMid, !dynamicIsLoading, dynamicHasMore,
+              let offset = dynamicOffset else { return }
         dynamicIsLoading = true
         defer { dynamicIsLoading = false }
         do {
@@ -168,7 +169,10 @@ final class UserSpaceViewModel: ObservableObject {
     }
 
     var displayName: String { data?.card?.name ?? "用户名称" }
-    var signature: String { data?.card?.sign?.isEmpty == false ? data?.card?.sign ?? "" : "这个人很神秘，什么都没有写。" }
+    var signature: String {
+        data?.card?.sign?.isEmpty == false ? data?.card?.sign ?? "" : "这个人很神秘，什么都没有写。"
+    }
+
     var uidText: String { data?.card?.mid ?? "-" }
 
     var ipLocationText: String {
@@ -252,7 +256,8 @@ final class UserSpaceViewModel: ObservableObject {
 
         let prefixes = ["IP属地：", "IP属地:", "ip属地：", "ip属地:"]
         for prefix in prefixes where trimmed.hasPrefix(prefix) {
-            let value = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = String(trimmed.dropFirst(prefix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return value.isEmpty ? "未知" : value
         }
 
@@ -264,15 +269,15 @@ private extension VideoItem {
     init(from archive: SpaceArchiveItem) {
         let bvid = archive.bvid ?? ""
         self.bvid = bvid.isEmpty ? "av\(archive.aid ?? 0)" : bvid
-        self.cid = archive.firstCid
-        self.cover = (archive.cover ?? "").replacingOccurrences(of: "http://", with: "https://")
-        self.title = archive.title ?? ""
-        self.playCount = Self.formatCount(archive.play ?? 0)
-        self.danmakuCount = Self.formatCount(archive.danmaku ?? 0)
-        self.uploader = ""
-        self.duration = archive.duration ?? 0
-        self.progressSeconds = nil
-        self.publishTimeText = archive.publishTimeText ?? "--"
-        self.bottomRcmdReasonText = nil
+        cid = archive.firstCid
+        cover = (archive.cover ?? "").replacingOccurrences(of: "http://", with: "https://")
+        title = archive.title ?? ""
+        playCount = Self.formatCount(archive.play ?? 0)
+        danmakuCount = Self.formatCount(archive.danmaku ?? 0)
+        uploader = ""
+        duration = archive.duration ?? 0
+        progressSeconds = nil
+        publishTimeText = archive.publishTimeText ?? "--"
+        bottomRcmdReasonText = nil
     }
 }

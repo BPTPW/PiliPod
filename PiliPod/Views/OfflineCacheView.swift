@@ -15,7 +15,7 @@ private struct OfflineCacheTransferDocument: FileDocument {
         data = configuration.file.regularFileContents ?? Data()
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
     }
 }
@@ -41,7 +41,8 @@ struct OfflineCacheView: View {
     @State private var itemPendingExport: OfflineCacheItem?
     @State private var exportOptions: [OfflineCacheExportOption] = []
     @State private var exportDocument = OfflineCacheTransferDocument(
-        sourceURL: FileManager.default.temporaryDirectory
+        sourceURL: FileManager.default
+            .temporaryDirectory
             .appendingPathComponent("offline-cache-placeholder.txt")
     )
     @State private var exportFilename = "offline-cache-export.zip"
@@ -178,12 +179,17 @@ struct OfflineCacheView: View {
             }
         }
         .sheet(isPresented: $isPreparingExport) {
-            ExportProgressSheet(progress: exportProgress, stage: exportStage, currentStep: exportCurrentStep, totalSteps: exportTotalSteps) {
+            ExportProgressSheet(
+                progress: exportProgress,
+                stage: exportStage,
+                currentStep: exportCurrentStep,
+                totalSteps: exportTotalSteps
+            ) {
                 exportCancellationToken?.cancel()
             }
-                .interactiveDismissDisabled(true)
-                .presentationDetents([.height(190)])
-                .presentationDragIndicator(.hidden)
+            .interactiveDismissDisabled(true)
+            .presentationDetents([.height(190)])
+            .presentationDragIndicator(.hidden)
         }
         .task {
             guard !hasConsumedInitialPrefill else { return }
@@ -354,7 +360,9 @@ struct OfflineCacheView: View {
                             }
                         }
                         .tint(.primary)
-                        .disabled(isQuerying || bvidOrAidText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isQuerying || bvidOrAidText
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                            .isEmpty)
                     }
 
                     if let queryError, !queryError.isEmpty {
@@ -375,12 +383,14 @@ struct OfflineCacheView: View {
                                     .foregroundStyle(.secondary)
                             }
 
-                            HStack{
+                            HStack {
                                 Text("缓存画质: ")
                                 Picker(
                                     "画质",
                                     selection: Binding(
-                                        get: { selectedQualityCode ?? queryResult.defaultQualityCode },
+                                        get: {
+                                            selectedQualityCode ?? queryResult.defaultQualityCode
+                                        },
                                         set: { selectedQualityCode = $0 }
                                     )
                                 ) {
@@ -391,7 +401,7 @@ struct OfflineCacheView: View {
                                 .pickerStyle(.menu)
                                 .tint(.primary)
                             }
-                            
+
                             Button {
                                 addTask()
                             } label: {
@@ -750,7 +760,7 @@ private struct OfflineCacheCardView: View {
             HStack(alignment: .top, spacing: 12) {
                 ZStack(alignment: .bottomTrailing) {
                     CachedAsyncImage(url: URL(string: item.cover)) { phase in
-                        if case .success(let image) = phase {
+                        if case let .success(image) = phase {
                             image
                                 .resizable()
                                 .scaledToFill()
@@ -811,13 +821,15 @@ private struct OfflineCacheCardView: View {
                             .lineLimit(1)
                     }
 
-                    if item.status == .downloading || item.status == .queued || item.status == .paused {
+                    if item.status == .downloading || item.status == .queued || item
+                        .status == .paused
+                    {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(progressText)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
-                            
-                            HStack(spacing: 2){
+
+                            HStack(spacing: 2) {
                                 ProgressView(value: item.progress)
                                     .tint(Color("BiliPink"))
 
@@ -839,7 +851,8 @@ private struct OfflineCacheCardView: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                             .stroke(
-                                isSelected ? Color("BiliPink").opacity(0.55) : Color.white.opacity(0.14),
+                                isSelected ? Color("BiliPink").opacity(0.55) : Color.white
+                                    .opacity(0.14),
                                 lineWidth: isSelected ? 1.5 : 1
                             )
                     }

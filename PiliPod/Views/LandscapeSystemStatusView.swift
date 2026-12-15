@@ -5,13 +5,13 @@
 //  Created by Codex on 2026/6/21.
 //
 
-import SwiftUI
 import Combine
+import SwiftUI
 #if canImport(Network)
-import Network
+    import Network
 #endif
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 private struct BatteryStatus: Equatable {
@@ -24,13 +24,13 @@ private struct BatteryStatus: Equatable {
         }
 
         switch level {
-        case 90...100:
+        case 90 ... 100:
             return "battery.100percent"
-        case 66...89:
+        case 66 ... 89:
             return "battery.75percent"
-        case 36...65:
+        case 36 ... 65:
             return "battery.50percent"
-        case 11...35:
+        case 11 ... 35:
             return "battery.25percent"
         default:
             return "battery.0percent"
@@ -64,17 +64,17 @@ struct LandscapeSystemStatusView: View {
     @State private var batteryStatus = BatteryStatus(level: 100, isCharging: false)
     @State private var networkStatus: NetworkStatus = .other
 
-#if canImport(Network)
-    private let networkMonitor = NWPathMonitor()
-    private let networkMonitorQueue = DispatchQueue(label: "pili.landscape.network.monitor")
-#endif
+    #if canImport(Network)
+        private let networkMonitor = NWPathMonitor()
+        private let networkMonitorQueue = DispatchQueue(label: "pili.landscape.network.monitor")
+    #endif
 
     var body: some View {
-        ZStack{
+        ZStack {
             Text(currentTimeText)
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
-            
+
             HStack(spacing: 12) {
                 Spacer()
 
@@ -94,7 +94,7 @@ struct LandscapeSystemStatusView: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity,maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
             updateBatteryStatus()
             startNetworkMonitoring()
@@ -102,10 +102,14 @@ struct LandscapeSystemStatusView: View {
         .onDisappear {
             stopNetworkMonitoring()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in
+        .onReceive(NotificationCenter.default
+            .publisher(for: UIDevice.batteryLevelDidChangeNotification))
+        { _ in
             updateBatteryStatus()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
+        .onReceive(NotificationCenter.default
+            .publisher(for: UIDevice.batteryStateDidChangeNotification))
+        { _ in
             updateBatteryStatus()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
@@ -140,7 +144,8 @@ struct LandscapeSystemStatusView: View {
     }
 
     private static let uses12HourClock: Bool = {
-        let hourFormat = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "HH"
+        let hourFormat = DateFormatter
+            .dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "HH"
         return hourFormat.contains("a")
     }()
 
@@ -166,48 +171,48 @@ struct LandscapeSystemStatusView: View {
     }()
 
     private func updateBatteryStatus() {
-#if canImport(UIKit)
-        UIDevice.current.isBatteryMonitoringEnabled = true
+        #if canImport(UIKit)
+            UIDevice.current.isBatteryMonitoringEnabled = true
 
-        let level = UIDevice.current.batteryLevel
-        let resolvedLevel: Int
-        if level >= 0 {
-            resolvedLevel = Int((level * 100).rounded())
-        } else {
-            resolvedLevel = 100
-        }
+            let level = UIDevice.current.batteryLevel
+            let resolvedLevel: Int
+            if level >= 0 {
+                resolvedLevel = Int((level * 100).rounded())
+            } else {
+                resolvedLevel = 100
+            }
 
-        let batteryState = UIDevice.current.batteryState
-        batteryStatus = BatteryStatus(
-            level: min(max(resolvedLevel, 0), 100),
-            isCharging: batteryState == .charging || batteryState == .full
-        )
-#endif
+            let batteryState = UIDevice.current.batteryState
+            batteryStatus = BatteryStatus(
+                level: min(max(resolvedLevel, 0), 100),
+                isCharging: batteryState == .charging || batteryState == .full
+            )
+        #endif
     }
 
     private func startNetworkMonitoring() {
-#if canImport(Network)
-        networkMonitor.pathUpdateHandler = { path in
-            let nextStatus: NetworkStatus
-            if path.usesInterfaceType(.wifi) {
-                nextStatus = .wifi
-            } else if path.usesInterfaceType(.cellular) {
-                nextStatus = .cellular
-            } else {
-                nextStatus = .other
-            }
+        #if canImport(Network)
+            networkMonitor.pathUpdateHandler = { path in
+                let nextStatus: NetworkStatus
+                if path.usesInterfaceType(.wifi) {
+                    nextStatus = .wifi
+                } else if path.usesInterfaceType(.cellular) {
+                    nextStatus = .cellular
+                } else {
+                    nextStatus = .other
+                }
 
-            Task { @MainActor in
-                networkStatus = nextStatus
+                Task { @MainActor in
+                    networkStatus = nextStatus
+                }
             }
-        }
-        networkMonitor.start(queue: networkMonitorQueue)
-#endif
+            networkMonitor.start(queue: networkMonitorQueue)
+        #endif
     }
 
     private func stopNetworkMonitoring() {
-#if canImport(Network)
-        networkMonitor.cancel()
-#endif
+        #if canImport(Network)
+            networkMonitor.cancel()
+        #endif
     }
 }

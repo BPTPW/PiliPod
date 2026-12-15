@@ -90,8 +90,11 @@ struct FavoriteFolderCover: View {
     let urlString: String?
 
     var body: some View {
-        CachedAsyncImage(url: urlString.flatMap { URL(string: $0.replacingOccurrences(of: "http://", with: "https://")) }) { phase in
-            if case .success(let image) = phase {
+        CachedAsyncImage(url: urlString.flatMap { URL(string: $0.replacingOccurrences(
+            of: "http://",
+            with: "https://"
+        )) }) { phase in
+            if case let .success(image) = phase {
                 image
                     .resizable()
                     .scaledToFill()

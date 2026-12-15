@@ -138,7 +138,8 @@ final class LiveLatencySyncController {
             return nil
         }
 
-        let dwellElapsed = lastRateChangeUptime.map { now - $0 >= configuration.minimumDwell } ?? true
+        let dwellElapsed = lastRateChangeUptime
+            .map { now - $0 >= configuration.minimumDwell } ?? true
         let target = targetRate(smoothed: smoothed, dwellElapsed: dwellElapsed)
         diagnostics.phase = target > 1.0 ? .catchingUp : (dwellElapsed ? .steady : .safetyHold)
         if target == currentRate { return nil }
@@ -155,7 +156,9 @@ final class LiveLatencySyncController {
             // Inside the hysteresis band keep the current step, but step down
             // when the projected margin would get too thin.
             var rate = currentRate
-            while rate > 1.0, projectedAhead(smoothed, rate: rate) < configuration.projectedFloorAhead {
+            while rate > 1.0,
+                  projectedAhead(smoothed, rate: rate) < configuration.projectedFloorAhead
+            {
                 rate = ladder.last(where: { $0 < rate }) ?? 1.0
             }
             if rate == currentRate, dwellElapsed,
@@ -163,7 +166,8 @@ final class LiveLatencySyncController {
                stepIndex + 1 < ladder.count,
                stepIndex < configuration.rateThresholds.count,
                smoothed > configuration.rateThresholds[stepIndex],
-               projectedAhead(smoothed, rate: ladder[stepIndex + 1]) >= configuration.projectedFloorAhead
+               projectedAhead(smoothed, rate: ladder[stepIndex + 1]) >= configuration
+               .projectedFloorAhead
             {
                 return ladder[stepIndex + 1]
             }
@@ -182,7 +186,9 @@ final class LiveLatencySyncController {
         ahead - (rate - 1.0) * configuration.lookahead
     }
 
-    private func holdAtNormalSpeed(phase: LiveLatencySyncDiagnostics.Phase, now: TimeInterval) -> Double? {
+    private func holdAtNormalSpeed(phase: LiveLatencySyncDiagnostics.Phase,
+                                   now: TimeInterval) -> Double?
+    {
         smoothedAhead = nil
         lastSampleUptime = nil
         activeSince = nil

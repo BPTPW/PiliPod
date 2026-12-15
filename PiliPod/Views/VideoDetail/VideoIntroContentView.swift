@@ -1,6 +1,6 @@
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 struct IntroTabDisplayModel: Equatable {
@@ -101,7 +101,7 @@ struct IntroTabContentView: View, Equatable {
 
     private func avatar(_ face: String) -> some View {
         CachedAsyncImage(url: URL(string: face)) { phase in
-            if case .success(let image) = phase {
+            if case let .success(image) = phase {
                 image
                     .resizable()
                     .scaledToFill()
@@ -245,7 +245,10 @@ struct IntroTabContentView: View, Equatable {
                 // 播放量/弹幕量/投稿时间/在线人数
                 HStack(spacing: 10) {
                     Label(VideoItem.formatCount(model.viewCount), systemImage: "play.fill")
-                    Label(VideoItem.formatCount(model.danmakuCount), systemImage: "text.bubble.fill")
+                    Label(
+                        VideoItem.formatCount(model.danmakuCount),
+                        systemImage: "text.bubble.fill"
+                    )
                     Text(VideoItem.formatTimestamp(model.pubdate))
                     if let onlineTotal = model.onlineTotal,
                        !onlineTotal.isEmpty,
@@ -269,9 +272,9 @@ struct IntroTabContentView: View, Equatable {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .onLongPressGesture {
-#if canImport(UIKit)
-                                UIPasteboard.general.string = model.bvid
-#endif
+                                #if canImport(UIKit)
+                                    UIPasteboard.general.string = model.bvid
+                                #endif
                             }
 
                         if hasIntroDescription {
@@ -330,7 +333,6 @@ struct IntroTabContentView: View, Equatable {
                     Divider()
 
                     HStack(spacing: 10) {
-
                         if model.relatedIsLoading {
                             ProgressView()
                                 .controlSize(.small)

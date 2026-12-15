@@ -27,7 +27,7 @@ struct VideoCardView: View {
                 // 封面（用于卡片→详情页的 Hero 动画）
                 ZStack(alignment: .bottomTrailing) {
                     CachedAsyncImage(url: URL(string: video.cover)) { phase in
-                        if case .success(let image) = phase {
+                        if case let .success(image) = phase {
                             image
                                 .resizable()
                                 .scaledToFill()
@@ -134,7 +134,8 @@ struct VideoCardView: View {
         }
         .toast(message: $watchLaterMessage)
         .task(id: video.bvid) {
-            sponsorLabel = await SponsorBlockAPI.fetchPrimaryVideoLabelIfAvailable(videoID: video.bvid)
+            sponsorLabel = await SponsorBlockAPI
+                .fetchPrimaryVideoLabelIfAvailable(videoID: video.bvid)
         }
     }
 

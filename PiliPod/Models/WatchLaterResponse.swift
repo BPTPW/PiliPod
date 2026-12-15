@@ -43,16 +43,16 @@ struct WatchLaterStat: Codable {
 
 extension VideoItem {
     init(from watchLater: WatchLaterItem) {
-        self.bvid = watchLater.bvid
-        self.cid = nil
-        self.cover = watchLater.pic.replacingOccurrences(of: "http://", with: "https://")
-        self.title = watchLater.title
-        self.playCount = Self.formatCount(watchLater.stat?.view ?? 0)
-        self.danmakuCount = Self.formatCount(watchLater.stat?.danmaku ?? 0)
-        self.uploader = watchLater.owner?.name ?? ""
-        self.duration = watchLater.duration
-        self.progressSeconds = nil
-        self.publishTimeText = Self.formatHistoryTimestamp(watchLater.addAt)
-        self.bottomRcmdReasonText = nil
+        bvid = watchLater.bvid
+        cid = nil
+        cover = watchLater.pic.replacingOccurrences(of: "http://", with: "https://")
+        title = watchLater.title
+        playCount = Self.formatCount(watchLater.stat?.view ?? 0)
+        danmakuCount = Self.formatCount(watchLater.stat?.danmaku ?? 0)
+        uploader = watchLater.owner?.name ?? ""
+        duration = watchLater.duration
+        progressSeconds = nil
+        publishTimeText = Self.formatHistoryTimestamp(watchLater.addAt)
+        bottomRcmdReasonText = nil
     }
 }

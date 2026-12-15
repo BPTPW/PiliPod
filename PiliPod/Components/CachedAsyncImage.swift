@@ -1,6 +1,6 @@
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 struct CachedAsyncImage<Content: View>: View {
@@ -48,18 +48,18 @@ struct CachedAsyncImage<Content: View>: View {
         phase = .empty
         showsLoadedImage = false
 
-#if canImport(UIKit)
-        if let image = await SharedRemoteImageStore.shared.image(for: url) {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                phase = .success(Image(uiImage: image))
-                showsLoadedImage = true
+        #if canImport(UIKit)
+            if let image = await SharedRemoteImageStore.shared.image(for: url) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    phase = .success(Image(uiImage: image))
+                    showsLoadedImage = true
+                }
+            } else {
+                phase = .failure(CachedAsyncImageError.loadFailed)
             }
-        } else {
+        #else
             phase = .failure(CachedAsyncImageError.loadFailed)
-        }
-#else
-        phase = .failure(CachedAsyncImageError.loadFailed)
-#endif
+        #endif
     }
 }
 
@@ -68,79 +68,79 @@ enum CachedAsyncImageError: Error {
 }
 
 #if canImport(UIKit)
-@MainActor
-final class SharedRemoteImageStore {
-    static let shared = SharedRemoteImageStore()
+    @MainActor
+    final class SharedRemoteImageStore {
+        static let shared = SharedRemoteImageStore()
 
-    private let memoryCache = NSCache<NSURL, UIImage>()
-    private var tasks: [NSURL: Task<UIImage?, Never>] = [:]
+        private let memoryCache = NSCache<NSURL, UIImage>()
+        private var tasks: [NSURL: Task<UIImage?, Never>] = [:]
 
-    private init() {
-        memoryCache.countLimit = 512
-    }
-
-    func image(for url: URL) async -> UIImage? {
-        // iOS App Transport Security blocks plain HTTP image requests. Image
-        // URLs come from several API/model paths, so normalize at this shared
-        // boundary instead of relying on every caller to do it correctly.
-        let normalizedURL = Self.httpsURL(for: url)
-        let key = normalizedURL as NSURL
-        if let cachedImage = memoryCache.object(forKey: key) {
-            return cachedImage
+        private init() {
+            memoryCache.countLimit = 512
         }
 
-        let request = URLRequest(
-            url: normalizedURL,
-            cachePolicy: .returnCacheDataElseLoad,
-            timeoutInterval: 60
-        )
+        func image(for url: URL) async -> UIImage? {
+            // iOS App Transport Security blocks plain HTTP image requests. Image
+            // URLs come from several API/model paths, so normalize at this shared
+            // boundary instead of relying on every caller to do it correctly.
+            let normalizedURL = Self.httpsURL(for: url)
+            let key = normalizedURL as NSURL
+            if let cachedImage = memoryCache.object(forKey: key) {
+                return cachedImage
+            }
 
-        if let cachedResponse = URLCache.shared.cachedResponse(for: request),
-           let image = UIImage(data: cachedResponse.data)
-        {
-            memoryCache.setObject(image, forKey: key)
+            let request = URLRequest(
+                url: normalizedURL,
+                cachePolicy: .returnCacheDataElseLoad,
+                timeoutInterval: 60
+            )
+
+            if let cachedResponse = URLCache.shared.cachedResponse(for: request),
+               let image = UIImage(data: cachedResponse.data)
+            {
+                memoryCache.setObject(image, forKey: key)
+                return image
+            }
+
+            if let existingTask = tasks[key] {
+                return await existingTask.value
+            }
+
+            let task = Task<UIImage?, Never> {
+                do {
+                    let (data, response) = try await URLSession.shared.data(for: request)
+                    guard let httpResponse = response as? HTTPURLResponse,
+                          (200 ... 299).contains(httpResponse.statusCode),
+                          let image = UIImage(data: data)
+                    else {
+                        return nil
+                    }
+                    return image
+                } catch {
+                    return nil
+                }
+            }
+
+            tasks[key] = task
+            let image = await task.value
+            tasks[key] = nil
+
+            if let image {
+                memoryCache.setObject(image, forKey: key)
+            }
+
             return image
         }
 
-        if let existingTask = tasks[key] {
-            return await existingTask.value
-        }
-
-        let task = Task<UIImage?, Never> {
-            do {
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard let httpResponse = response as? HTTPURLResponse,
-                      (200 ... 299).contains(httpResponse.statusCode),
-                      let image = UIImage(data: data)
-                else {
-                    return nil
-                }
-                return image
-            } catch {
-                return nil
+        private static func httpsURL(for url: URL) -> URL {
+            guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  components.scheme?.caseInsensitiveCompare("http") == .orderedSame
+            else {
+                return url
             }
+
+            components.scheme = "https"
+            return components.url ?? url
         }
-
-        tasks[key] = task
-        let image = await task.value
-        tasks[key] = nil
-
-        if let image {
-            memoryCache.setObject(image, forKey: key)
-        }
-
-        return image
     }
-
-    private static func httpsURL(for url: URL) -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.scheme?.caseInsensitiveCompare("http") == .orderedSame
-        else {
-            return url
-        }
-
-        components.scheme = "https"
-        return components.url ?? url
-    }
-}
 #endif

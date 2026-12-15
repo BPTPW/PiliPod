@@ -191,7 +191,8 @@ enum OfflineCacheStorage {
             var merged: [Bilibili_Community_Service_Dm_V1_DanmakuElem] = []
             for fileURL in danmakuFiles {
                 let data = try Data(contentsOf: fileURL)
-                let reply = try Bilibili_Community_Service_Dm_V1_DmSegMobileReply(serializedBytes: data)
+                let reply =
+                    try Bilibili_Community_Service_Dm_V1_DmSegMobileReply(serializedBytes: data)
                 merged.append(contentsOf: reply.elems)
             }
 
@@ -216,7 +217,10 @@ enum OfflineCacheStorage {
     }
 
     private static func cacheBaseDirectory() throws -> URL {
-        if let cachesURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+        if let cachesURL = FileManager.default
+            .urls(for: .cachesDirectory, in: .userDomainMask)
+            .first
+        {
             return cachesURL
         }
         return FileManager.default.temporaryDirectory
@@ -393,37 +397,54 @@ enum OfflineCacheTransferService {
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw OfflineCacheTransferError.missingFile(videoFileName)
             }
-            return .init(url: url, filename: "\(item.relativeDirectory)-video.m4s", contentType: .data)
+            return .init(
+                url: url,
+                filename: "\(item.relativeDirectory)-video.m4s",
+                contentType: .data
+            )
 
         case .audio:
             let url = directoryURL.appendingPathComponent(audioFileName)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw OfflineCacheTransferError.missingFile(audioFileName)
             }
-            return .init(url: url, filename: "\(item.relativeDirectory)-audio.m4s", contentType: .data)
+            return .init(
+                url: url,
+                filename: "\(item.relativeDirectory)-audio.m4s",
+                contentType: .data
+            )
 
         case .manifest:
             let url = directoryURL.appendingPathComponent(manifestFileName)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw OfflineCacheTransferError.missingFile(manifestFileName)
             }
-            return .init(url: url, filename: "\(item.relativeDirectory)-manifest.json", contentType: .json)
+            return .init(
+                url: url,
+                filename: "\(item.relativeDirectory)-manifest.json",
+                contentType: .json
+            )
 
         case .detail:
             let url = directoryURL.appendingPathComponent(detailFileName)
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw OfflineCacheTransferError.missingFile(detailFileName)
             }
-            return .init(url: url, filename: "\(item.relativeDirectory)-detail.json", contentType: .json)
+            return .init(
+                url: url,
+                filename: "\(item.relativeDirectory)-detail.json",
+                contentType: .json
+            )
 
         case .danmaku:
-            let files = try FileManager.default.contentsOfDirectory(
-                at: directoryURL,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )
-            .filter { $0.lastPathComponent.hasPrefix("danmaku-") && $0.pathExtension == "pb" }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            let files = try FileManager.default
+                .contentsOfDirectory(
+                    at: directoryURL,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )
+                .filter { $0.lastPathComponent.hasPrefix("danmaku-") && $0.pathExtension == "pb" }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
 
             guard !files.isEmpty else {
                 throw OfflineCacheTransferError.missingFile("danmaku-*.pb")
@@ -460,14 +481,23 @@ enum OfflineCacheTransferService {
                     try? FileManager.default.removeItem(at: snapshotURL)
                 }
             }
-            let snapshotPayloadURL = snapshotURL.appendingPathComponent(item.relativeDirectory, isDirectory: true)
-            try FileManager.default.createDirectory(at: snapshotPayloadURL, withIntermediateDirectories: true)
+            let snapshotPayloadURL = snapshotURL.appendingPathComponent(
+                item.relativeDirectory,
+                isDirectory: true
+            )
+            try FileManager.default.createDirectory(
+                at: snapshotPayloadURL,
+                withIntermediateDirectories: true
+            )
             progress(1, 2, 0, "正在准备缓存文件")
             let entries = try FileManager.default.subpathsOfDirectory(atPath: directoryURL.path)
             let fileEntries = entries.filter {
                 var isDirectory: ObjCBool = false
                 let source = directoryURL.appendingPathComponent($0)
-                return FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+                return FileManager.default.fileExists(
+                    atPath: source.path,
+                    isDirectory: &isDirectory
+                ) && !isDirectory.boolValue
             }
             let fileWeights = fileEntries.map { relativePath -> Int64 in
                 let url = directoryURL.appendingPathComponent(relativePath)
@@ -480,25 +510,44 @@ enum OfflineCacheTransferService {
                 progress(1, 2, Double(copiedBytes) / Double(totalBytes), "正在复制 \\(relativePath)")
                 let source = directoryURL.appendingPathComponent(relativePath)
                 let destination = snapshotPayloadURL.appendingPathComponent(relativePath)
-                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
                 try FileManager.default.copyItem(at: source, to: destination)
                 copiedBytes += fileWeights[index]
                 progress(1, 2, Double(copiedBytes) / Double(totalBytes), "已复制 \\(relativePath)")
             }
-            guard FileManager.default.fileExists(atPath: snapshotPayloadURL.appendingPathComponent(detailFileName).path) else {
+            guard FileManager.default
+                .fileExists(atPath: snapshotPayloadURL.appendingPathComponent(detailFileName).path)
+            else {
                 throw OfflineCacheTransferError.missingFile(detailFileName)
             }
-            guard FileManager.default.fileExists(atPath: snapshotPayloadURL.appendingPathComponent(manifestFileName).path) else {
+            guard FileManager.default
+                .fileExists(atPath: snapshotPayloadURL.appendingPathComponent(manifestFileName)
+                    .path)
+            else {
                 throw OfflineCacheTransferError.missingFile(manifestFileName)
             }
             progress(2, 2, 0, "正在压缩缓存文件")
-            try zipDirectory(at: snapshotPayloadURL, to: zipURL, fileWeights: fileWeights, progress: { fraction, stage in
-                progress(2, 2, fraction, stage.name)
-            }, isCancelled: {
-                isCancelled()
-            })
+            try zipDirectory(
+                at: snapshotPayloadURL,
+                to: zipURL,
+                fileWeights: fileWeights,
+                progress: { fraction, stage in
+                    progress(2, 2, fraction, stage.name)
+                },
+                isCancelled: {
+                    isCancelled()
+                }
+            )
             keepTemporaryFiles = false
-            return .init(url: zipURL, filename: zipURL.lastPathComponent, contentType: .zip, cleanupURLs: [zipURL, snapshotURL])
+            return .init(
+                url: zipURL,
+                filename: zipURL.lastPathComponent,
+                contentType: .zip,
+                cleanupURLs: [zipURL, snapshotURL]
+            )
         }
     }
 
@@ -541,7 +590,8 @@ enum OfflineCacheTransferService {
         }
 
         let (_, cid, qualityCode) = try parseDirectoryComponents(from: relativeDirectory)
-        let finalDirectoryURL = try OfflineCacheStorage.itemDirectoryURL(relativeDirectory: relativeDirectory)
+        let finalDirectoryURL = try OfflineCacheStorage
+            .itemDirectoryURL(relativeDirectory: relativeDirectory)
         if FileManager.default.fileExists(atPath: finalDirectoryURL.path) {
             try FileManager.default.removeItem(at: finalDirectoryURL)
         }
@@ -626,13 +676,15 @@ enum OfflineCacheTransferService {
     }
 
     private static func temporaryExportURL(filename: String) -> URL {
-        FileManager.default.temporaryDirectory
+        FileManager.default
+            .temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent(filename)
     }
 
     private static func temporaryDirectoryURL(name: String) -> URL {
-        FileManager.default.temporaryDirectory
+        FileManager.default
+            .temporaryDirectory
             .appendingPathComponent("\(name)-\(UUID().uuidString)", isDirectory: true)
     }
 
@@ -677,7 +729,13 @@ enum OfflineCacheTransferService {
         return total
     }
 
-    private static func zipDirectory(at sourceURL: URL, to destinationURL: URL, fileWeights: [Int64] = [], progress: @escaping (Double, ZipProgressStage) -> Void = { _, _ in }, isCancelled: @escaping () -> Bool = { false }) throws {
+    private static func zipDirectory(
+        at sourceURL: URL,
+        to destinationURL: URL,
+        fileWeights: [Int64] = [],
+        progress: @escaping (Double, ZipProgressStage) -> Void = { _, _ in },
+        isCancelled: @escaping () -> Bool = { false }
+    ) throws {
         guard let archive = Archive(url: destinationURL, accessMode: .create) else {
             throw OfflineCacheTransferError.invalidArchive
         }
@@ -691,7 +749,8 @@ enum OfflineCacheTransferService {
 
         let allEntries = (enumerator?.allObjects as? [URL] ?? []).filter { url in
             var isDirectory: ObjCBool = false
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+            return FileManager.default
+                .fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
         }
         let weights = allEntries.enumerated().map { index, url -> Int64 in
             if index < fileWeights.count { return fileWeights[index] }
@@ -718,11 +777,13 @@ enum OfflineCacheTransferService {
                 while monitorFinished.wait(timeout: .now()) == .timedOut {
                     if isCancelled() { stepProgress.cancel() }
                     let fraction = stepProgress.totalUnitCount > 0
-                        ? Double(stepProgress.completedUnitCount) / Double(stepProgress.totalUnitCount)
+                        ? Double(stepProgress.completedUnitCount) /
+                        Double(stepProgress.totalUnitCount)
                         : 0
-                    let weighted = (Double(completedWeight) + Double(weights[index]) * fraction) / Double(totalWeight)
+                    let weighted = (Double(completedWeight) + Double(weights[index]) * fraction) /
+                        Double(totalWeight)
                     progress(weighted, .init(index: index, name: "正在压缩 \(relativePath)"))
-                    usleep(50_000)
+                    usleep(50000)
                 }
             }
             do {
@@ -738,7 +799,10 @@ enum OfflineCacheTransferService {
             }
             monitorFinished.signal()
             completedWeight += weights[index]
-            progress(Double(completedWeight) / Double(totalWeight), .init(index: index, name: "已压缩 \(relativePath)"))
+            progress(
+                Double(completedWeight) / Double(totalWeight),
+                .init(index: index, name: "已压缩 \(relativePath)")
+            )
         }
     }
 
@@ -771,7 +835,9 @@ final class OfflineCacheManager: ObservableObject {
 
     private init() {
         items = OfflineCacheStorage.loadItems()
-        for index in items.indices where items[index].status == .queued || items[index].status == .downloading {
+        for index in items.indices
+            where items[index].status == .queued || items[index].status == .downloading
+        {
             items[index].status = .failed
             items[index].errorMessage = "任务在上次运行中断。"
             items[index].speedBytesPerSecond = 0
@@ -800,7 +866,7 @@ final class OfflineCacheManager: ObservableObject {
         let resolvedBVID: String
         if trimmed.hasPrefix("BV") {
             resolvedBVID = trimmed
-        } else if let aid = Int64(trimmed.replacing("av",with: "")) {
+        } else if let aid = Int64(trimmed.replacing("av", with: "")) {
             resolvedBVID = BiliIdConverter.av2bv(aid: aid)
         } else {
             throw OfflineCacheError.invalidIdentifier
@@ -818,7 +884,8 @@ final class OfflineCacheManager: ObservableObject {
         )
         let qualityOptions = DashStreamSelector.qualityOptions(from: playURLResponse)
             .sorted { $0.code > $1.code }
-        let defaultQualityCode = qualityOptions.map(\.code).max() ?? playURLResponse.data.quality ?? 64
+        let defaultQualityCode = qualityOptions.map(\.code).max() ?? playURLResponse.data
+            .quality ?? 64
 
         return OfflineCacheQueryResult(
             detail: detail,
@@ -999,8 +1066,8 @@ final class OfflineCacheManager: ObservableObject {
 
         if let existingIndex = items.firstIndex(where: {
             $0.bvid == importedItem.bvid &&
-            $0.cid == importedItem.cid &&
-            $0.qualityCode == importedItem.qualityCode
+                $0.cid == importedItem.cid &&
+                $0.qualityCode == importedItem.qualityCode
         }) {
             let existing = items.remove(at: existingIndex)
             if existing.relativeDirectory != importedItem.relativeDirectory {
@@ -1041,7 +1108,10 @@ final class OfflineCacheManager: ObservableObject {
                 switch error {
                 case let .paused(stage, resumeData):
                     if let resumeData {
-                        self.resumeStates[itemID] = DownloadResumeState(stage: stage, resumeData: resumeData)
+                        self.resumeStates[itemID] = DownloadResumeState(
+                            stage: stage,
+                            resumeData: resumeData
+                        )
                     }
                     await self.updateItem(itemID) { item in
                         item.status = .paused
@@ -1051,7 +1121,10 @@ final class OfflineCacheManager: ObservableObject {
                     }
                 case let .failed(error, stage, resumeData):
                     if let resumeData {
-                        self.resumeStates[itemID] = DownloadResumeState(stage: stage, resumeData: resumeData)
+                        self.resumeStates[itemID] = DownloadResumeState(
+                            stage: stage,
+                            resumeData: resumeData
+                        )
                     }
                     await self.markFailed(itemID: itemID, message: error.localizedDescription)
                 }
@@ -1089,7 +1162,10 @@ final class OfflineCacheManager: ObservableObject {
         )
 
         let detailData = try JSONEncoder().encode(queryResult.detail)
-        try detailData.write(to: directoryURL.appendingPathComponent("detail.json"), options: .atomic)
+        try detailData.write(
+            to: directoryURL.appendingPathComponent("detail.json"),
+            options: .atomic
+        )
 
         await updateItem(itemID) { item in
             item.status = .downloading
@@ -1185,7 +1261,8 @@ final class OfflineCacheManager: ObservableObject {
         let request = makeMediaRequest(url: sourceURL)
         let downloadedBase = items.first(where: { $0.id == itemID })?.downloadedBytes ?? 0
         let speedState = SpeedState()
-        var pendingResumeData = resumeStates[itemID]?.stage == stage ? resumeStates[itemID]?.resumeData : nil
+        var pendingResumeData = resumeStates[itemID]?.stage == stage ? resumeStates[itemID]?
+            .resumeData : nil
         var attempts = 0
         let maxRetryCount = 3
 
@@ -1201,17 +1278,24 @@ final class OfflineCacheManager: ObservableObject {
                         guard let self else { return }
                         Task { @MainActor in
                             let now = Date()
-                            let shouldUpdateSpeed = now.timeIntervalSince(speedState.lastSampleAt) >= 0.5
+                            let shouldUpdateSpeed = now
+                                .timeIntervalSince(speedState.lastSampleAt) >= 0.5
                                 || (total > 0 && completed >= total)
                             let deltaBytes = completed - speedState.lastSampleBytes
-                            let deltaTime = max(now.timeIntervalSince(speedState.lastSampleAt), 0.001)
+                            let deltaTime = max(
+                                now.timeIntervalSince(speedState.lastSampleAt),
+                                0.001
+                            )
                             let sampledSpeed = Double(max(deltaBytes, 0)) / deltaTime
 
                             await self.updateItem(itemID) { item in
                                 if total > 0 {
                                     item.totalBytes = max(item.totalBytes, total)
                                 }
-                                item.downloadedBytes = max(item.downloadedBytes, downloadedBase + completed)
+                                item.downloadedBytes = max(
+                                    item.downloadedBytes,
+                                    downloadedBase + completed
+                                )
                                 if shouldUpdateSpeed {
                                     item.speedBytesPerSecond = sampledSpeed
                                 }
@@ -1385,7 +1469,9 @@ private struct DownloadTaskBridgeError: Error {
     let resumeData: Data?
 }
 
-private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate, URLSessionTaskDelegate {
+private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate,
+    URLSessionTaskDelegate
+{
     typealias Continuation = CheckedContinuation<(URL, URLResponse), Error>
 
     private var progressHandler: (@Sendable (Int64, Int64) -> Void)?
@@ -1394,7 +1480,7 @@ private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate, UR
     weak var task: URLSessionDownloadTask?
 
     func setProgressHandler(_ handler: @escaping @Sendable (Int64, Int64) -> Void) {
-        self.progressHandler = handler
+        progressHandler = handler
     }
 
     func attach(continuation: Continuation, session: URLSession) {
@@ -1407,9 +1493,9 @@ private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate, UR
     }
 
     func urlSession(
-        _ session: URLSession,
-        downloadTask: URLSessionDownloadTask,
-        didWriteData bytesWritten: Int64,
+        _: URLSession,
+        downloadTask _: URLSessionDownloadTask,
+        didWriteData _: Int64,
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
@@ -1420,7 +1506,7 @@ private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate, UR
     }
 
     func urlSession(
-        _ session: URLSession,
+        _: URLSession,
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
@@ -1429,7 +1515,8 @@ private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate, UR
             continuation = nil
             return
         }
-        let preservedURL = FileManager.default.temporaryDirectory
+        let preservedURL = FileManager.default
+            .temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("download")
 
@@ -1446,8 +1533,8 @@ private final class DownloadTaskBridge: NSObject, URLSessionDownloadDelegate, UR
     }
 
     func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
+        _: URLSession,
+        task _: URLSessionTask,
         didCompleteWithError error: Error?
     ) {
         guard let error else { return }

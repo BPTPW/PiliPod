@@ -1,6 +1,6 @@
+import CoreImage
 import SwiftUI
 import UIKit
-import CoreImage
 
 struct DanmakuEngineConfig: Sendable, Equatable {
     var isEnabled = true
@@ -63,7 +63,10 @@ extension DanmakuEngineConfig: Codable {
         blockTop = try c.decodeIfPresent(Bool.self, forKey: .blockTop) ?? false
         blockBottom = try c.decodeIfPresent(Bool.self, forKey: .blockBottom) ?? false
         blockColorful = try c.decodeIfPresent(Bool.self, forKey: .blockColorful) ?? false
-        allowOverlapWhenMassive = try c.decodeIfPresent(Bool.self, forKey: .allowOverlapWhenMassive) ?? false
+        allowOverlapWhenMassive = try c.decodeIfPresent(
+            Bool.self,
+            forKey: .allowOverlapWhenMassive
+        ) ?? false
         forceAllScroll = try c.decodeIfPresent(Bool.self, forKey: .forceAllScroll) ?? false
         topRegionRatio = try c.decodeIfPresent(Double.self, forKey: .topRegionRatio) ?? 1
         bottomRegionRatio = try c.decodeIfPresent(Double.self, forKey: .bottomRegionRatio) ?? 1
@@ -71,19 +74,26 @@ extension DanmakuEngineConfig: Codable {
         fontWeightValue = try c.decodeIfPresent(Int.self, forKey: .fontWeightValue) ?? 6
         strokeWidth = try c.decodeIfPresent(Double.self, forKey: .strokeWidth) ?? 0.8
         fontScale = try c.decodeIfPresent(Double.self, forKey: .fontScale) ?? 1
-        fullscreenFontScale = try c.decodeIfPresent(Double.self, forKey: .fullscreenFontScale) ?? 1.2
+        fullscreenFontScale = try c
+            .decodeIfPresent(Double.self, forKey: .fullscreenFontScale) ?? 1.2
         scrollDuration = try c.decodeIfPresent(Double.self, forKey: .scrollDuration) ?? 7
         staticDuration = try c.decodeIfPresent(Double.self, forKey: .staticDuration) ?? 4
-        lineHeightMultiplier = try c.decodeIfPresent(Double.self, forKey: .lineHeightMultiplier) ?? 1.6
+        lineHeightMultiplier = try c
+            .decodeIfPresent(Double.self, forKey: .lineHeightMultiplier) ?? 1.6
     }
 }
 
 enum DanmakuConfigStore {
     private static let key = "pili.danmaku.config.v1"
     static func load() -> DanmakuEngineConfig {
-        guard let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(DanmakuEngineConfig.self, from: data) else { return DanmakuEngineConfig().clamped() }
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let value = try? JSONDecoder().decode(
+                  DanmakuEngineConfig.self,
+                  from: data
+              ) else { return DanmakuEngineConfig().clamped() }
         return value.clamped()
     }
+
     static func save(_ config: DanmakuEngineConfig) {
         guard let data = try? JSONEncoder().encode(config.clamped()) else { return }
         UserDefaults.standard.set(data, forKey: key)
@@ -163,19 +173,38 @@ private final class DanmakuEngine {
         guard size.width > 0, size.height > 0 else { return }
         let largest = ordered.map(\.fontSize).max() ?? 18
         let fullscreenRatio = config.fullscreenFontScale / max(config.fontScale, 0.01)
-        let nextLineHeight = max(12, (isFullscreen ? largest * fullscreenRatio : largest) * config.lineHeightMultiplier)
-        let nextTopCount = laneCount(height: size.height, lineHeight: nextLineHeight, ratio: config.topRegionRatio)
-        let nextBottomCount = laneCount(height: size.height, lineHeight: nextLineHeight, ratio: config.bottomRegionRatio)
-        guard width != size.width || height != size.height || lineHeight != nextLineHeight || topFree.count != nextTopCount || bottomFree.count != nextBottomCount else { return }
+        let nextLineHeight = max(
+            12,
+            (isFullscreen ? largest * fullscreenRatio : largest) * config.lineHeightMultiplier
+        )
+        let nextTopCount = laneCount(
+            height: size.height,
+            lineHeight: nextLineHeight,
+            ratio: config.topRegionRatio
+        )
+        let nextBottomCount = laneCount(
+            height: size.height,
+            lineHeight: nextLineHeight,
+            ratio: config.bottomRegionRatio
+        )
+        guard width != size.width || height != size
+            .height || lineHeight != nextLineHeight || topFree.count != nextTopCount || bottomFree
+            .count != nextBottomCount else { return }
         width = size.width; height = size.height; lineHeight = nextLineHeight
         topFree = Array(repeating: 0, count: nextTopCount)
         bottomFree = Array(repeating: 0, count: nextBottomCount)
         scrollFree = Array(repeating: 0, count: nextTopCount)
     }
 
-    func installWindow(_ elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem], at currentTime: Double) {
+    func installWindow(
+        _ elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem],
+        at currentTime: Double
+    ) {
         let prepared = prepare(elements)
-        let nextByID = Dictionary(prepared.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let nextByID = Dictionary(
+            prepared.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         let windowChanged = Set(itemsByID.keys) != Set(nextByID.keys)
         let newItems = nextByID.values.filter { itemsByID[$0.id] == nil }
         itemsByID = nextByID
@@ -188,7 +217,8 @@ private final class DanmakuEngine {
         for item in newItems.sorted(by: { lhs, rhs in
             lhs.appearTime == rhs.appearTime ? lhs.id < rhs.id : lhs.appearTime < rhs.appearTime
         })
-        where item.appearTime <= currentTime && currentTime < item.appearTime + item.duration {
+            where item.appearTime <= currentTime && currentTime < item.appearTime + item.duration
+        {
             activate(item, at: currentTime)
             attemptedIDs.insert(item.id)
         }
@@ -206,7 +236,10 @@ private final class DanmakuEngine {
         bottomFree = Array(repeating: 0, count: bottomFree.count)
         scrollFree = Array(repeating: 0, count: scrollFree.count)
         let longestLifetime = ordered.map(\.duration).max() ?? 0
-        let start = max(0, time - max(max(config.scrollDuration, config.staticDuration), longestLifetime))
+        let start = max(
+            0,
+            time - max(max(config.scrollDuration, config.staticDuration), longestLifetime)
+        )
         for item in ordered where item.appearTime >= start && item.appearTime <= time {
             attemptedIDs.insert(item.id)
             // Replay the whole visible-duration horizon so lane occupancy stays
@@ -250,27 +283,36 @@ private final class DanmakuEngine {
         guard !lanes.isEmpty else { return }
         let lane: Int
         if config.allowOverlapWhenMassive { lane = Int.random(in: 0 ..< lanes.count) }
-        else if let available = lanes.firstIndex(where: { $0 <= item.appearTime }) { lane = available }
+        else if let available = lanes
+            .firstIndex(where: { $0 <= item.appearTime }) { lane = available }
         else { return }
         if !config.allowOverlapWhenMassive {
             switch item.kind {
-            case .scroll: scrollFree[lane] = item.appearTime + item.duration * min(max(item.width / max(width + item.width, 1), 0), 1)
+            case .scroll: scrollFree[lane] = item.appearTime + item.duration * min(
+                    max(item.width / max(width + item.width, 1), 0),
+                    1
+                )
             case .top: topFree[lane] = item.appearTime + item.duration
             case .bottom: bottomFree[lane] = item.appearTime + item.duration
             case .advanced: break
             }
         }
-        let y: CGFloat = item.kind == .bottom ? height - CGFloat(lane + 1) * lineHeight : CGFloat(lane) * lineHeight
+        let y: CGFloat = item
+            .kind == .bottom ? height - CGFloat(lane + 1) * lineHeight : CGFloat(lane) * lineHeight
         activeItems.append(DanmakuActiveItem(item: item, topY: y, lineHeight: lineHeight))
     }
 
-    private func prepare(_ elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem]) -> [DanmakuPreparedItem] {
+    private func prepare(_ elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem])
+        -> [DanmakuPreparedItem]
+    {
         let c = config.clamped()
         var ids = Set<Int64>(); var result: [DanmakuPreparedItem] = []
         for element in elements where !element.content.isEmpty && ids.insert(element.id).inserted {
             guard element.weight >= Int32(c.blockLevel) else { continue }
             let kind = kind(for: Int(element.mode), forceScroll: c.forceAllScroll)
-            guard !(c.blockScroll && kind == .scroll), !(c.blockTop && kind == .top), !(c.blockBottom && kind == .bottom), !(c.blockColorful && element.color != 16_777_215) else { continue }
+            guard !(c.blockScroll && kind == .scroll), !(c.blockTop && kind == .top),
+                  !(c.blockBottom && kind == .bottom),
+                  !(c.blockColorful && element.color != 16_777_215) else { continue }
             let fontSize = baseFontSize(Int(element.fontsize)) * c.fontScale
             let font = UIFont.systemFont(ofSize: fontSize, weight: c.uiFontWeight)
             let advancedMotion = kind == .advanced ? parseAdvancedMotion(element.content) : nil
@@ -282,11 +324,24 @@ private final class DanmakuEngine {
             if let advancedMotion {
                 // The lifetime normally includes the motion, but keep the item on
                 // screen long enough for malformed/short lifetime payloads too.
-                duration = max(advancedLifetime(in: element.content) ?? 0, advancedMotion.motionDelay + advancedMotion.motionDuration)
+                duration = max(
+                    advancedLifetime(in: element.content) ?? 0,
+                    advancedMotion.motionDelay + advancedMotion.motionDuration
+                )
             } else {
                 duration = kind == .scroll ? c.scrollDuration : c.staticDuration
             }
-            let item = DanmakuPreparedItem(id: element.id, appearTime: max(0, Double(element.progress) / 1000), kind: kind, text: text, color: UIColor(rgb: Int(element.color)), duration: duration, width: ceil((text as NSString).size(withAttributes: [.font: font]).width), fontSize: fontSize, advancedMotion: advancedMotion)
+            let item = DanmakuPreparedItem(
+                id: element.id,
+                appearTime: max(0, Double(element.progress) / 1000),
+                kind: kind,
+                text: text,
+                color: UIColor(rgb: Int(element.color)),
+                duration: duration,
+                width: ceil((text as NSString).size(withAttributes: [.font: font]).width),
+                fontSize: fontSize,
+                advancedMotion: advancedMotion
+            )
             result.append(item)
         }
         return result
@@ -297,6 +352,7 @@ private final class DanmakuEngine {
         if forceScroll { return .scroll }
         return mode == 4 ? .bottom : (mode == 5 ? .top : .scroll)
     }
+
     private func baseFontSize(_ value: Int) -> CGFloat { value < 25 ? 12 : (value < 36 ? 17 : 24) }
 
     private func advancedPayload(_ content: String) -> [Any]? {
@@ -319,25 +375,33 @@ private final class DanmakuEngine {
         guard let payload = advancedPayload(content),
               let startX = number(payload[0]), let startY = number(payload[1]),
               let opacity = payload[2] as? String,
-              let movementMilliseconds = number(payload[9]), let delayMilliseconds = number(payload[10])
+              let movementMilliseconds = number(payload[9]),
+              let delayMilliseconds = number(payload[10])
         else { return nil }
 
         let opacityValues = opacity.split(separator: "-", maxSplits: 1).compactMap { Double($0) }
         let startOpacity = CGFloat(min(max(opacityValues.first ?? 1, 0), 1))
-        let endOpacity = CGFloat(min(max(opacityValues.dropFirst().first ?? Double(startOpacity), 0), 1))
-        let trajectory = payload.count > 14 ? (payload[14] as? String).flatMap(parseTrajectory) : nil
+        let endOpacity = CGFloat(min(
+            max(opacityValues.dropFirst().first ?? Double(startOpacity), 0),
+            1
+        ))
+        let trajectory = payload.count > 14 ? (payload[14] as? String)
+            .flatMap(parseTrajectory) : nil
         let positions: [CGPoint]
         if let trajectory, !trajectory.isEmpty {
             positions = trajectory
         } else if let endX = number(payload[7]), let endY = number(payload[8]) {
-            positions = [CGPoint(x: CGFloat(startX), y: CGFloat(startY)), CGPoint(x: CGFloat(endX), y: CGFloat(endY))]
+            positions = [
+                CGPoint(x: CGFloat(startX), y: CGFloat(startY)),
+                CGPoint(x: CGFloat(endX), y: CGFloat(endY)),
+            ]
         } else {
             positions = [CGPoint(x: CGFloat(startX), y: CGFloat(startY))]
         }
         return DanmakuAdvancedMotion(
             positions: positions,
-            motionDuration: max(movementMilliseconds / 1_000, 0.001),
-            motionDelay: max(delayMilliseconds / 1_000, 0),
+            motionDuration: max(movementMilliseconds / 1000, 0.001),
+            motionDelay: max(delayMilliseconds / 1000, 0),
             startOpacity: startOpacity,
             endOpacity: endOpacity,
             rotateAroundZ: boolean(payload[5]),
@@ -357,12 +421,16 @@ private final class DanmakuEngine {
     }
 
     private func parseTrajectory(_ path: String) -> [CGPoint] {
-        let expression = #"[MmLl]\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*,\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+))"#
+        let expression =
+            #"[MmLl]\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*,\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+))"#
         guard let regex = try? NSRegularExpression(pattern: expression) else { return [] }
         let range = NSRange(path.startIndex..., in: path)
         return regex.matches(in: path, range: range).compactMap { match in
-            guard let xRange = Range(match.range(at: 1), in: path), let yRange = Range(match.range(at: 2), in: path),
-                  let x = Double(path[xRange]), let y = Double(path[yRange])
+            guard let xRange = Range(match.range(at: 1), in: path), let yRange = Range(
+                match.range(at: 2),
+                in: path
+            ),
+                let x = Double(path[xRange]), let y = Double(path[yRange])
             else { return nil }
             return CGPoint(x: CGFloat(x), y: CGFloat(y))
         }
@@ -394,7 +462,11 @@ private final class DanmakuOutlinedLabel: UILabel {
         }
 
         let maskText = NSMutableAttributedString(attributedString: text)
-        maskText.addAttribute(.foregroundColor, value: UIColor.white, range: NSRange(location: 0, length: maskText.length))
+        maskText.addAttribute(
+            .foregroundColor,
+            value: UIColor.white,
+            range: NSRange(location: 0, length: maskText.length)
+        )
         // Use UILabel itself for the mask. NSAttributedString.draw(in:) bypasses
         // UILabel's alignment and baseline layout, which‘ shifts centered text.
         let mask = UIGraphicsImageRenderer(size: canvas.size).image { _ in
@@ -424,8 +496,15 @@ private final class DanmakuOutlinedLabel: UILabel {
         colorMatrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputRVector")
         colorMatrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputGVector")
         colorMatrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputBVector")
-        colorMatrix.setValue(CIVector(x: 0, y: 0, z: 0, w: outlineColor.alphaComponent), forKey: "inputAVector")
-        colorMatrix.setValue(CIVector(x: outlineColor.redComponent, y: outlineColor.greenComponent, z: outlineColor.blueComponent, w: 0), forKey: "inputBiasVector")
+        colorMatrix.setValue(
+            CIVector(x: 0, y: 0, z: 0, w: outlineColor.alphaComponent),
+            forKey: "inputAVector"
+        )
+        colorMatrix.setValue(
+            CIVector(x: outlineColor.redComponent, y: outlineColor.greenComponent,
+                     z: outlineColor.blueComponent, w: 0),
+            forKey: "inputBiasVector"
+        )
         if let image = colorMatrix.outputImage,
            let cgImage = Self.outlineContext.createCGImage(image, from: image.extent)
         {
@@ -438,10 +517,30 @@ private final class DanmakuOutlinedLabel: UILabel {
 }
 
 private extension UIColor {
-    var redComponent: CGFloat { var red: CGFloat = 0; getRed(&red, green: nil, blue: nil, alpha: nil); return red }
-    var greenComponent: CGFloat { var green: CGFloat = 0; getRed(nil, green: &green, blue: nil, alpha: nil); return green }
-    var blueComponent: CGFloat { var blue: CGFloat = 0; getRed(nil, green: nil, blue: &blue, alpha: nil); return blue }
-    var alphaComponent: CGFloat { var alpha: CGFloat = 0; getRed(nil, green: nil, blue: nil, alpha: &alpha); return alpha }
+    var redComponent: CGFloat { var red: CGFloat = 0; getRed(
+        &red,
+        green: nil,
+        blue: nil,
+        alpha: nil
+    ); return red }
+    var greenComponent: CGFloat { var green: CGFloat = 0; getRed(
+        nil,
+        green: &green,
+        blue: nil,
+        alpha: nil
+    ); return green }
+    var blueComponent: CGFloat { var blue: CGFloat = 0; getRed(
+        nil,
+        green: nil,
+        blue: &blue,
+        alpha: nil
+    ); return blue }
+    var alphaComponent: CGFloat { var alpha: CGFloat = 0; getRed(
+        nil,
+        green: nil,
+        blue: nil,
+        alpha: &alpha
+    ); return alpha }
 }
 
 final class DanmakuUIKitOverlay: UIView {
@@ -460,12 +559,25 @@ final class DanmakuUIKitOverlay: UIView {
     private var lastLaidOutSize: CGSize = .zero
     private var installedWindowStamp: DanmakuWindowStamp?
 
-    init(config: DanmakuEngineConfig) { appliedConfig = config.clamped(); engine = DanmakuEngine(config: config); super.init(frame: .zero); isUserInteractionEnabled = false; clipsToBounds = true }
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    init(config: DanmakuEngineConfig) {
+        appliedConfig = config.clamped(); engine = DanmakuEngine(config: config); super
+            .init(frame: .zero); isUserInteractionEnabled = false; clipsToBounds = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { displayLink?.invalidate() }
 
-    func configure(player: PlaybackSession, elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem], config: DanmakuEngineConfig, isFullscreen: Bool) {
-        timeProvider = { player.currentTime }; isPlayingProvider = { player.isPlaying }; rateProvider = { player.playbackRate }; seekRevisionProvider = { player.playbackSeekRevision }
+    func configure(
+        player: PlaybackSession,
+        elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem],
+        config: DanmakuEngineConfig,
+        isFullscreen: Bool
+    ) {
+        timeProvider = { player.currentTime }; isPlayingProvider = { player.isPlaying
+        }; rateProvider = { player.playbackRate }; seekRevisionProvider = {
+            player.playbackSeekRevision
+        }
         let requiresRebuild = appliedConfig != config.clamped() || self.isFullscreen != isFullscreen
         self.isFullscreen = isFullscreen
         appliedConfig = config.clamped()
@@ -487,16 +599,23 @@ final class DanmakuUIKitOverlay: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.width > 0, bounds.height > 0, bounds.size != lastLaidOutSize, let time = timeProvider?() else { return }
+        guard bounds.width > 0, bounds.height > 0, bounds.size != lastLaidOutSize,
+              let time = timeProvider?() else { return }
         lastLaidOutSize = bounds.size
         engine.updateLayout(size: bounds.size, isFullscreen: isFullscreen)
         rebuild(at: time)
     }
 
-    private func startDisplayLink() { guard displayLink == nil else { return }; let link = CADisplayLink(target: self, selector: #selector(step)); link.add(to: .main, forMode: .common); displayLink = link }
+    private func startDisplayLink() {
+        guard displayLink == nil else { return }; let link = CADisplayLink(
+            target: self,
+            selector: #selector(step)
+        ); link.add(to: .main, forMode: .common); displayLink = link
+    }
 
-    @objc private func step(_ link: CADisplayLink) {
-        guard let time = timeProvider?(), let playing = isPlayingProvider?(), let rate = rateProvider?(), let seekRevision = seekRevisionProvider?() else { return }
+    @objc private func step(_: CADisplayLink) {
+        guard let time = timeProvider?(), let playing = isPlayingProvider?(),
+              let rate = rateProvider?(), let seekRevision = seekRevisionProvider?() else { return }
         // Animations intentionally ignore ordinary clock corrections; a seek is the
         // only clock event that reconstructs their screen position.
         let didSeek = seekRevision != lastSeekRevision
@@ -511,7 +630,12 @@ final class DanmakuUIKitOverlay: UIView {
         lastRate = max(rate, 0.01)
     }
 
-    private func rebuild(at time: Double) { engine.rebuild(at: time); recycleAllLabels(); syncLabels(at: time, rate: max(rateProvider?() ?? 1, 0.01)) }
+    private func rebuild(at time: Double) {
+        engine.rebuild(at: time); recycleAllLabels(); syncLabels(
+            at: time,
+            rate: max(rateProvider?() ?? 1, 0.01)
+        )
+    }
 
     private func syncLabels(at time: Double, rate: Double) {
         let active = engine.activeItems
@@ -534,25 +658,58 @@ final class DanmakuUIKitOverlay: UIView {
         }
     }
 
-    private func dequeueLabel() -> DanmakuOutlinedLabel { reusePool.popLast() ?? DanmakuOutlinedLabel() }
-    private func recycleAllLabels() { for label in labels.values { label.layer.removeAllAnimations(); label.removeFromSuperview(); reusePool.append(label) }; labels.removeAll() }
-    private func pauseAnimations() { for label in labels.values where label.layer.speed != 0 { let paused = label.layer.convertTime(CACurrentMediaTime(), from: nil); label.layer.speed = 0; label.layer.timeOffset = paused } }
+    private func dequeueLabel() -> DanmakuOutlinedLabel { reusePool
+        .popLast() ?? DanmakuOutlinedLabel()
+    }
+
+    private func recycleAllLabels() {
+        for label in labels
+            .values
+        {
+            label.layer.removeAllAnimations(); label.removeFromSuperview(); reusePool.append(label)
+        }; labels.removeAll()
+    }
+
+    private func pauseAnimations() {
+        for label in labels.values
+            where label.layer.speed != 0
+        {
+            let paused = label.layer.convertTime(
+                CACurrentMediaTime(),
+                from: nil
+            ); label.layer.speed = 0; label.layer.timeOffset = paused
+        }
+    }
+
     private func resumeAnimations() {
         for label in labels.values where label.layer.speed == 0 {
             let paused = label.layer.timeOffset
             label.layer.speed = 1
             label.layer.timeOffset = 0
             label.layer.beginTime = 0
-            label.layer.beginTime = label.layer.convertTime(CACurrentMediaTime(), from: nil) - paused
+            label.layer.beginTime = label.layer
+                .convertTime(CACurrentMediaTime(), from: nil) - paused
         }
     }
 
     private func configure(_ label: DanmakuOutlinedLabel, for item: DanmakuPreparedItem) {
         let config = appliedConfig
-        let font = UIFont.systemFont(ofSize: item.fontSize * (isFullscreen ? config.fullscreenFontScale / max(config.fontScale, 0.01) : 1), weight: config.uiFontWeight)
+        let font = UIFont.systemFont(
+            ofSize: item.fontSize * (isFullscreen ? config.fullscreenFontScale / max(
+                config.fontScale,
+                0.01
+            ) : 1),
+            weight: config.uiFontWeight
+        )
         label.outlineWidth = config.strokeWidth
         label.outlineColor = UIColor.black.withAlphaComponent(config.opacity)
-        label.attributedText = NSAttributedString(string: item.text, attributes: [.font: font, .foregroundColor: item.color.withAlphaComponent(config.opacity)])
+        label.attributedText = NSAttributedString(
+            string: item.text,
+            attributes: [
+                .font: font,
+                .foregroundColor: item.color.withAlphaComponent(config.opacity),
+            ]
+        )
         label.invalidateOutlineCache()
         label.textAlignment = .center; label.numberOfLines = 1
         if let motion = item.advancedMotion {
@@ -570,10 +727,20 @@ final class DanmakuUIKitOverlay: UIView {
         }
         let textSize = label.attributedText?.size() ?? .zero
         let padding = max(4, ceil(config.strokeWidth * 2))
-        label.bounds = CGRect(x: 0, y: 0, width: ceil(textSize.width) + padding * 2, height: max(ceil(textSize.height) + padding * 2, 1))
+        label.bounds = CGRect(
+            x: 0,
+            y: 0,
+            width: ceil(textSize.width) + padding * 2,
+            height: max(ceil(textSize.height) + padding * 2, 1)
+        )
     }
 
-    private func position(_ label: DanmakuOutlinedLabel, for active: DanmakuActiveItem, at time: Double, rate: Double) {
+    private func position(
+        _ label: DanmakuOutlinedLabel,
+        for active: DanmakuActiveItem,
+        at time: Double,
+        rate: Double
+    ) {
         label.layer.removeAllAnimations(); label.layer.speed = 1; label.layer.timeOffset = 0
         let item = active.item; let y = active.topY + active.lineHeight / 2
         if let motion = item.advancedMotion {
@@ -582,27 +749,43 @@ final class DanmakuUIKitOverlay: UIView {
         }
         guard item.kind == .scroll else { label.center = CGPoint(x: bounds.midX, y: y); return }
         let progress = min(max((time - item.appearTime) / item.duration, 0), 1)
-        let start = bounds.width - (bounds.width + label.bounds.width) * progress + label.bounds.width / 2
+        let start = bounds.width - (bounds.width + label.bounds.width) * progress + label.bounds
+            .width / 2
         let end = -label.bounds.width / 2
         label.center = CGPoint(x: end, y: y)
-        let animation = CABasicAnimation(keyPath: "position.x"); animation.fromValue = start; animation.toValue = end; animation.duration = max((1 - progress) * item.duration / rate, 0.001); animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        let animation = CABasicAnimation(keyPath: "position.x"); animation
+            .fromValue = start; animation.toValue = end; animation
+            .duration = max((1 - progress) * item.duration / rate, 0.001); animation
+            .timingFunction = CAMediaTimingFunction(name: .linear)
         label.layer.add(animation, forKey: "danmaku.scroll")
     }
 
-    private func positionAdvanced(_ label: DanmakuOutlinedLabel, motion: DanmakuAdvancedMotion, item: DanmakuPreparedItem, at time: Double, rate: Double) {
+    private func positionAdvanced(
+        _ label: DanmakuOutlinedLabel,
+        motion: DanmakuAdvancedMotion,
+        item: DanmakuPreparedItem,
+        at time: Double,
+        rate: Double
+    ) {
         let elapsed = min(max(time - item.appearTime, 0), item.duration)
         let positions = motion.positions
         guard let last = positions.last else { return }
         let duration = max(item.duration, 0.001)
         let effectiveOpacity = CGFloat(appliedConfig.opacity)
-        let opacityAtElapsed = advancedOpacity(motion, elapsed: elapsed, lifetime: duration) * effectiveOpacity
+        let opacityAtElapsed = advancedOpacity(motion, elapsed: elapsed, lifetime: duration) *
+            effectiveOpacity
         label.alpha = opacityAtElapsed
         label.layer.position = advancedPosition(motion, elapsed: elapsed)
 
         let remaining = max(duration - elapsed, 0.001)
         let positionAnimation = CAKeyframeAnimation(keyPath: "position")
-        positionAnimation.values = advancedAnimationPositions(motion, from: elapsed).map(NSValue.init(cgPoint:))
-        positionAnimation.keyTimes = advancedAnimationKeyTimes(motion, from: elapsed, lifetime: duration).map(NSNumber.init(value:))
+        positionAnimation.values = advancedAnimationPositions(motion, from: elapsed)
+            .map(NSValue.init(cgPoint:))
+        positionAnimation.keyTimes = advancedAnimationKeyTimes(
+            motion,
+            from: elapsed,
+            lifetime: duration
+        ).map(NSNumber.init(value:))
         positionAnimation.duration = remaining / rate
         positionAnimation.timingFunctions = [CAMediaTimingFunction(name: .linear)]
         positionAnimation.fillMode = .forwards
@@ -631,30 +814,51 @@ final class DanmakuUIKitOverlay: UIView {
         let index = min(Int(scaled), points.count - 2)
         let fraction = CGFloat(scaled - Double(index))
         let start = points[index]; let end = points[index + 1]
-        return CGPoint(x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction)
+        return CGPoint(
+            x: start.x + (end.x - start.x) * fraction,
+            y: start.y + (end.y - start.y) * fraction
+        )
     }
 
-    private func advancedOpacity(_ motion: DanmakuAdvancedMotion, elapsed: Double, lifetime: Double) -> CGFloat {
+    private func advancedOpacity(_ motion: DanmakuAdvancedMotion, elapsed: Double,
+                                 lifetime: Double) -> CGFloat
+    {
         let progress = min(max(elapsed / max(lifetime, 0.001), 0), 1)
         return motion.startOpacity + (motion.endOpacity - motion.startOpacity) * CGFloat(progress)
     }
 
-    private func advancedAnimationPositions(_ motion: DanmakuAdvancedMotion, from elapsed: Double) -> [CGPoint] {
+    private func advancedAnimationPositions(_ motion: DanmakuAdvancedMotion,
+                                            from elapsed: Double) -> [CGPoint]
+    {
         let current = advancedPosition(motion, elapsed: elapsed)
         let startOfMotion = motion.motionDelay
         let endOfMotion = motion.motionDelay + motion.motionDuration
-        if elapsed < startOfMotion { return [current, motion.positions.first!, motion.positions.last!, motion.positions.last!] }
+        if elapsed < startOfMotion { return [
+            current,
+            motion.positions.first!,
+            motion.positions.last!,
+            motion.positions.last!,
+        ] }
         if elapsed < endOfMotion {
             let remainingPoints = max(2, motion.positions.count)
             let samples = (0 ..< remainingPoints).map { index -> CGPoint in
-                advancedPosition(motion, elapsed: elapsed + (endOfMotion - elapsed) * Double(index) / Double(remainingPoints - 1))
+                advancedPosition(
+                    motion,
+                    elapsed: elapsed + (endOfMotion - elapsed) * Double(index) /
+                        Double(remainingPoints - 1)
+                )
             }
-            return (samples.isEmpty ? [current, motion.positions.last!] : samples) + [motion.positions.last!]
+            return (samples.isEmpty ? [current, motion.positions.last!] : samples) +
+                [motion.positions.last!]
         }
         return [current, motion.positions.last!]
     }
 
-    private func advancedAnimationKeyTimes(_ motion: DanmakuAdvancedMotion, from elapsed: Double, lifetime: Double) -> [Double] {
+    private func advancedAnimationKeyTimes(
+        _ motion: DanmakuAdvancedMotion,
+        from elapsed: Double,
+        lifetime: Double
+    ) -> [Double] {
         let remaining = max(lifetime - elapsed, 0.001)
         let startOfMotion = motion.motionDelay
         let endOfMotion = motion.motionDelay + motion.motionDuration
@@ -678,14 +882,35 @@ struct DanmakuOverlayView: UIViewRepresentable {
     let config: DanmakuEngineConfig
     let isFullscreen: Bool
 
-    func makeUIView(context: Context) -> DanmakuUIKitOverlay { DanmakuUIKitOverlay(config: config) }
-    func updateUIView(_ uiView: DanmakuUIKitOverlay, context: Context) { uiView.isHidden = !config.isEnabled; guard config.isEnabled else { return }; uiView.configure(player: player, elements: elements, config: config, isFullscreen: isFullscreen) }
+    func makeUIView(context _: Context)
+        -> DanmakuUIKitOverlay { DanmakuUIKitOverlay(config: config) }
+    func updateUIView(_ uiView: DanmakuUIKitOverlay, context _: Context) {
+        uiView.isHidden = !config.isEnabled; guard config.isEnabled
+        else { return }; uiView.configure(
+            player: player,
+            elements: elements,
+            config: config,
+            isFullscreen: isFullscreen
+        )
+    }
 }
 
 private extension UIColor {
-    convenience init(rgb: Int) { self.init(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1) }
+    convenience init(rgb: Int) { self.init(
+        red: CGFloat((rgb >> 16) & 255) / 255,
+        green: CGFloat((rgb >> 8) & 255) / 255,
+        blue: CGFloat(rgb & 255) / 255,
+        alpha: 1
+    ) }
 }
 
 private extension Array {
-    func partitioningIndex(where predicate: (Element) -> Bool) -> Int { var low = 0; var high = count; while low < high { let mid = (low + high) / 2; if predicate(self[mid]) { high = mid } else { low = mid + 1 } }; return low }
+    func partitioningIndex(where predicate: (Element) -> Bool)
+        -> Int
+    { var low = 0; var high = count; while low <
+        high {
+            let mid = (low + high) / 2; if predicate(self[mid]) { high = mid }
+            else { low = mid + 1 }
+        }; return low
+    }
 }

@@ -1,5 +1,5 @@
-import SwiftUI
 import SafariServices
+import SwiftUI
 
 struct DynamicCardView: View {
     let item: UserSpaceDynamicItem
@@ -33,13 +33,21 @@ struct DynamicCardView: View {
         .background(cardBackground)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onTapGesture { onTapDetail?() }
-        .onAppear { if showsFullTextByDefault { showsFullText = true; showsOriginalFullText = true } }
-        .fullScreenCover(isPresented: Binding(get: { selectedImageURL != nil }, set: { if !$0 { selectedImageURL = nil } })) {
+        .onAppear {
+            if showsFullTextByDefault { showsFullText = true; showsOriginalFullText = true }
+        }
+        .fullScreenCover(isPresented: Binding(
+            get: { selectedImageURL != nil },
+            set: { if !$0 { selectedImageURL = nil } }
+        )) {
             if let url = selectedImageURL {
                 FullscreenImageViewer(imageURL: url, onDismiss: { selectedImageURL = nil })
             }
         }
-        .sheet(isPresented: Binding(get: { selectedWebURL != nil }, set: { if !$0 { selectedWebURL = nil } })) {
+        .sheet(isPresented: Binding(
+            get: { selectedWebURL != nil },
+            set: { if !$0 { selectedWebURL = nil } }
+        )) {
             if let selectedWebURL { SafariView(url: selectedWebURL) }
         }
     }
@@ -48,8 +56,12 @@ struct DynamicCardView: View {
         HStack(spacing: 10) {
             Button { if let mid = item.author.mid { onAuthorTap(mid) } } label: {
                 CachedAsyncImage(url: item.author.faceURL.flatMap(URL.init(string:))) { phase in
-                    if case .success(let image) = phase { image.resizable().scaledToFill() }
-                    else { Circle().fill(Color(.systemGray5)).overlay(Image(systemName: "person.fill").foregroundStyle(.secondary)) }
+                    if case let .success(image) = phase { image.resizable().scaledToFill() }
+                    else {
+                        Circle()
+                            .fill(Color(.systemGray5))
+                            .overlay(Image(systemName: "person.fill").foregroundStyle(.secondary))
+                    }
                 }
                 .frame(width: 38, height: 38)
                 .clipShape(Circle())
@@ -58,12 +70,15 @@ struct DynamicCardView: View {
             .disabled(item.author.mid == nil)
 
             VStack(alignment: .leading, spacing: 3) {
-                Button(item.author.name.isEmpty ? "用户动态" : item.author.name) { if let mid = item.author.mid { onAuthorTap(mid) } }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .buttonStyle(.plain)
-                    .disabled(item.author.mid == nil)
-                Text(item.author.publishTime ?? DynamicCardView.timestampText(item.author.publishTimestamp))
+                Button(item.author.name.isEmpty ? "用户动态" : item.author.name) {
+                    if let mid = item.author.mid { onAuthorTap(mid) }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .buttonStyle(.plain)
+                .disabled(item.author.mid == nil)
+                Text(item.author.publishTime ?? DynamicCardView
+                    .timestampText(item.author.publishTimestamp))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -75,11 +90,15 @@ struct DynamicCardView: View {
 
     private var textContent: some View {
         VStack(alignment: .leading, spacing: 6) {
-            RichTextFlow(nodes: item.richText, onMention: onAuthorTap, onWeb: { selectedWebURL = $0 })
-                .font(.body)
-                .frame(maxHeight: showsFullText ? nil : 4 * 24, alignment: .top)
-                .clipped()
-                .frame(maxWidth: .infinity, alignment: .leading)
+            RichTextFlow(
+                nodes: item.richText,
+                onMention: onAuthorTap,
+                onWeb: { selectedWebURL = $0 }
+            )
+            .font(.body)
+            .frame(maxHeight: showsFullText ? nil : 4 * 24, alignment: .top)
+            .clipped()
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !showsFullTextByDefault && estimatedLineCount > 4 {
                 Button(showsFullText ? "收起" : "展开") { showsFullText.toggle() }
                     .font(.subheadline.weight(.medium))
@@ -97,20 +116,29 @@ struct DynamicCardView: View {
         return nodes.reduce(0) { total, node in
             if node.kind == .emoji { return total + 1 }
             let explicitLines = node.text.split(separator: "\n", omittingEmptySubsequences: false)
-            return total + explicitLines.reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / Double(availableCharactersPerLine)))) }
+            return total + explicitLines.reduce(0) { $0 + max(
+                1,
+                Int(ceil(Double($1.count) / Double(availableCharactersPerLine)))
+            ) }
         }
     }
 
     @ViewBuilder private var imageGrid: some View {
         if !item.images.isEmpty {
-            let columns = item.images.count == 1 ? [GridItem(.flexible())] : Array(repeating: GridItem(.flexible(), spacing: 4), count: min(3, item.images.count))
+            let columns = item.images.count == 1 ? [GridItem(.flexible())] : Array(
+                repeating: GridItem(.flexible(), spacing: 4),
+                count: min(3, item.images.count)
+            )
             LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(item.images) { asset in
                     Button { selectedImageURL = asset.url } label: {
                         if item.images.count == 1 {
                             dynamicImage(
                                 asset,
-                                aspectRatio: min(max((asset.width ?? 1) / (asset.height ?? 1), 0.2), 4.0 / 3.0),
+                                aspectRatio: min(
+                                    max((asset.width ?? 1) / (asset.height ?? 1), 0.2),
+                                    4.0 / 3.0
+                                ),
                                 cornerRadius: 12
                             )
                         } else {
@@ -129,8 +157,18 @@ struct DynamicCardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     CachedAsyncImage(url: video.coverURL.flatMap { URL(string: $0) }) { phase in
-                        if case .success(let image) = phase { image.resizable().scaledToFill().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top) }
-                        else { Rectangle().fill(Color(.systemGray5)).overlay(Image(systemName: "play.rectangle.fill").foregroundStyle(.secondary)) }
+                        if case let .success(image) = phase {
+                            image.resizable().scaledToFill().frame(
+                                maxWidth: .infinity,
+                                maxHeight: .infinity,
+                                alignment: .top
+                            )
+                        } else {
+                            Rectangle()
+                                .fill(Color(.systemGray5))
+                                .overlay(Image(systemName: "play.rectangle.fill")
+                                    .foregroundStyle(.secondary))
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -148,26 +186,41 @@ struct DynamicCardView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(2)
-                Text("\(VideoItem.formatCount(video.playCount))播放 · \(VideoItem.formatCount(video.danmakuCount))弹幕")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "\(VideoItem.formatCount(video.playCount))播放 · \(VideoItem.formatCount(video.danmakuCount))弹幕"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.secondarySystemBackground)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.secondarySystemBackground)))
         }
         .buttonStyle(.plain)
     }
 
     private func livePreview(_ live: UserSpaceDynamicItem.Live) -> some View {
         Button { onLiveTap(live) } label: {
-            previewRow(title: live.title, subtitle: [live.onlineCount, live.areaName].filter { !$0.isEmpty }.joined(separator: " · "), cover: live.coverURL, badge: "LIVE")
+            previewRow(
+                title: live.title,
+                subtitle: [live.onlineCount, live.areaName]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " · "),
+                cover: live.coverURL,
+                badge: "LIVE"
+            )
         }
         .buttonStyle(.plain)
     }
 
     private func genericPreview(_ preview: UserSpaceDynamicItem.PreviewCard) -> some View {
         Button { if let link = preview.link, let url = URL(string: link) { openURL(url) } } label: {
-            previewRow(title: preview.title, subtitle: preview.subtitle ?? "", cover: preview.coverURL, badge: nil)
+            previewRow(
+                title: preview.title,
+                subtitle: preview.subtitle ?? "",
+                cover: preview.coverURL,
+                badge: nil
+            )
         }
         .buttonStyle(.plain)
         .disabled(preview.link == nil)
@@ -182,10 +235,14 @@ struct DynamicCardView: View {
                 Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.primary)
             }
             if !original.richText.isEmpty {
-                RichTextFlow(nodes: original.richText, onMention: onAuthorTap, onWeb: { selectedWebURL = $0 })
-                    .font(.body)
-                    .frame(maxHeight: showsOriginalFullText ? nil : 4 * 24, alignment: .top)
-                    .clipped()
+                RichTextFlow(
+                    nodes: original.richText,
+                    onMention: onAuthorTap,
+                    onWeb: { selectedWebURL = $0 }
+                )
+                .font(.body)
+                .frame(maxHeight: showsOriginalFullText ? nil : 4 * 24, alignment: .top)
+                .clipped()
                 if !showsFullTextByDefault && estimatedLineCount(for: original.richText) > 4 {
                     Button(showsOriginalFullText ? "收起" : "展开") { showsOriginalFullText.toggle() }
                         .font(.subheadline.weight(.medium))
@@ -196,7 +253,13 @@ struct DynamicCardView: View {
             else if let live = original.live { livePreview(live) }
             else if let preview = original.previewCard { genericPreview(preview) }
             else if !original.images.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: min(3, original.images.count)), spacing: 4) { ForEach(original.images) { asset in
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: min(
+                        3,
+                        original.images.count
+                    )),
+                    spacing: 4
+                ) { ForEach(original.images) { asset in
                     Button { selectedImageURL = asset.url } label: {
                         squareDynamicImage(asset, cornerRadius: 9)
                     }.buttonStyle(.plain)
@@ -204,26 +267,43 @@ struct DynamicCardView: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.systemGray6)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(.systemGray6)))
     }
 
-    private func previewRow(title: String, subtitle: String, cover: String?, badge: String?) -> some View {
+    private func previewRow(title: String, subtitle: String, cover: String?,
+                            badge: String?) -> some View
+    {
         HStack(spacing: 10) {
             CachedAsyncImage(url: cover.flatMap(URL.init(string:))) { phase in
-                if case .success(let image) = phase { image.resizable().scaledToFill() }
-                else { Color(.systemGray5).overlay(Image(systemName: badge == "LIVE" ? "dot.radiowaves.left.and.right" : "play.rectangle.fill").foregroundStyle(.secondary)) }
+                if case let .success(image) = phase { image.resizable().scaledToFill() }
+                else {
+                    Color(.systemGray5)
+                        .overlay(Image(systemName: badge == "LIVE" ?
+                                "dot.radiowaves.left.and.right" :
+                                "play.rectangle.fill").foregroundStyle(.secondary))
+                }
             }
             .frame(width: 112, height: 70)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 6) {
-                if let badge { Text(badge).font(.caption2.weight(.bold)).foregroundStyle(.biliPink) }
-                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(2)
-                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let badge { Text(badge).font(.caption2.weight(.bold)).foregroundStyle(.biliPink)
+                }
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                if !subtitle
+                    .isEmpty
+                {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color(.secondarySystemBackground)))
     }
 
     private func dynamicImage(
@@ -232,7 +312,7 @@ struct DynamicCardView: View {
         cornerRadius: CGFloat
     ) -> some View {
         CachedAsyncImage(url: URL(string: asset.url)) { phase in
-            if case .success(let image) = phase {
+            if case let .success(image) = phase {
                 image
                     .resizable()
                     .scaledToFill()
@@ -254,7 +334,7 @@ struct DynamicCardView: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 CachedAsyncImage(url: URL(string: asset.url)) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image
                             .resizable()
                             .scaledToFill()
@@ -270,8 +350,11 @@ struct DynamicCardView: View {
         HStack {
             Label(VideoItem.formatCount(item.statistics.forward), systemImage: "arrow.2.squarepath")
             Spacer()
-            Button { onCommentTap(item.commentTarget) } label: { Label(VideoItem.formatCount(item.statistics.reply), systemImage: "text.bubble") }
-                .buttonStyle(.plain)
+            Button { onCommentTap(item.commentTarget) } label: { Label(
+                VideoItem.formatCount(item.statistics.reply),
+                systemImage: "text.bubble"
+            ) }
+            .buttonStyle(.plain)
             Spacer()
             Label(VideoItem.formatCount(item.statistics.like), systemImage: "hand.thumbsup")
                 .foregroundStyle(item.statistics.likeActive ? Color("BiliPink") : .secondary)
@@ -284,7 +367,10 @@ struct DynamicCardView: View {
     private var cardBackground: some View {
         RoundedRectangle(cornerRadius: 18, style: .continuous)
             .fill(.ultraThinMaterial)
-            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1) }
+            .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(
+                Color.white.opacity(0.14),
+                lineWidth: 1
+            ) }
             .shadow(color: .black.opacity(0.08), radius: 12, y: 6)
     }
 
@@ -313,7 +399,7 @@ private struct RichTextFlow: View {
         case .emoji:
             if let urlString = node.emojiURL, let url = URL(string: urlString) {
                 CachedAsyncImage(url: url) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image.resizable().scaledToFit()
                     } else {
                         Text(node.text)
@@ -357,12 +443,15 @@ private struct RichTextWrappingLayout: Layout {
         static let defaultValue = false
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let width = proposal.width ?? .greatestFiniteMagnitude
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
         for subview in subviews {
             let wraps = subview[WrapTextKey.self]
-            var size = subview.sizeThatFits(ProposedViewSize(width: wraps ? max(0, width - x) : nil, height: nil))
+            var size = subview.sizeThatFits(ProposedViewSize(
+                width: wraps ? max(0, width - x) : nil,
+                height: nil
+            ))
             if x > 0 && wraps {
                 let intrinsic = subview.sizeThatFits(.unspecified)
                 if intrinsic.width > width - x {
@@ -375,7 +464,10 @@ private struct RichTextWrappingLayout: Layout {
                 y += rowHeight + lineSpacing
                 x = 0
                 rowHeight = 0
-                size = subview.sizeThatFits(ProposedViewSize(width: wraps ? width : nil, height: nil))
+                size = subview.sizeThatFits(ProposedViewSize(
+                    width: wraps ? width : nil,
+                    height: nil
+                ))
             }
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
@@ -383,11 +475,19 @@ private struct RichTextWrappingLayout: Layout {
         return CGSize(width: proposal.width ?? x, height: y + rowHeight)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal _: ProposedViewSize,
+        subviews: Subviews,
+        cache _: inout ()
+    ) {
         var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
         for subview in subviews {
             let wraps = subview[WrapTextKey.self]
-            var size = subview.sizeThatFits(ProposedViewSize(width: wraps ? max(0, bounds.maxX - x) : nil, height: nil))
+            var size = subview.sizeThatFits(ProposedViewSize(
+                width: wraps ? max(0, bounds.maxX - x) : nil,
+                height: nil
+            ))
             if x > bounds.minX && wraps {
                 let intrinsic = subview.sizeThatFits(.unspecified)
                 if intrinsic.width > bounds.maxX - x {
@@ -400,9 +500,15 @@ private struct RichTextWrappingLayout: Layout {
                 y += rowHeight + lineSpacing
                 x = bounds.minX
                 rowHeight = 0
-                size = subview.sizeThatFits(ProposedViewSize(width: wraps ? bounds.width : nil, height: nil))
+                size = subview.sizeThatFits(ProposedViewSize(
+                    width: wraps ? bounds.width : nil,
+                    height: nil
+                ))
             }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: size.width, height: size.height))
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
             x += size.width + spacing; rowHeight = max(rowHeight, size.height)
         }
     }
@@ -410,6 +516,7 @@ private struct RichTextWrappingLayout: Layout {
 
 private struct SafariView: UIViewControllerRepresentable {
     let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+    func makeUIViewController(context _: Context)
+        -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_: SFSafariViewController, context _: Context) {}
 }

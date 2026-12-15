@@ -237,30 +237,96 @@ struct AudioVideoSettings: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        historyReportInterval = try container.decodeIfPresent(Int.self, forKey: .historyReportInterval) ?? 10
-        allowsBackgroundPlayback = try container.decodeIfPresent(Bool.self, forKey: .allowsBackgroundPlayback) ?? false
-        allowsLiveBackgroundPlayback = try container.decodeIfPresent(Bool.self, forKey: .allowsLiveBackgroundPlayback) ?? false
-        allowsVideoPictureInPicture = try container.decodeIfPresent(Bool.self, forKey: .allowsVideoPictureInPicture) ?? false
-        allowsLivePictureInPicture = try container.decodeIfPresent(Bool.self, forKey: .allowsLivePictureInPicture) ?? false
-        liveProgressSyncEnabled = try container.decodeIfPresent(Bool.self, forKey: .liveProgressSyncEnabled) ?? true
-        ambientModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .ambientModeEnabled) ?? false
-        ambientSamplingRate = (try? container.decode(AmbientSamplingRate.self, forKey: .ambientSamplingRate)) ?? .fiveTimes
-        ambientGradientSpeed = (try? container.decode(AmbientGradientSpeed.self, forKey: .ambientGradientSpeed)) ?? .normal
-        listenVideoAudioEnergyEnabled = try container.decodeIfPresent(Bool.self, forKey: .listenVideoAudioEnergyEnabled) ?? false
-        listenVideoAudioDebugEnabled = try container.decodeIfPresent(Bool.self, forKey: .listenVideoAudioDebugEnabled) ?? false
-        defaultQuality = try container.decodeIfPresent(PreferredVideoQuality.self, forKey: .defaultQuality) ?? .ultraHD4K
-        cellularDefaultQuality = try container.decodeIfPresent(PreferredVideoQuality.self, forKey: .cellularDefaultQuality) ?? .ultraHD4K
-        liveDefaultQuality = try container.decodeIfPresent(PreferredLiveQuality.self, forKey: .liveDefaultQuality) ?? .original
-        cellularLiveDefaultQuality = try container.decodeIfPresent(PreferredLiveQuality.self, forKey: .cellularLiveDefaultQuality) ?? .blueRay
-        defaultDolbyAudioEnabled = try container.decodeIfPresent(Bool.self, forKey: .defaultDolbyAudioEnabled) ?? false
-        bufferSize = try container.decodeIfPresent(VideoBufferSizeOption.self, forKey: .bufferSize) ?? .mb8
-        preferredCodec = try container.decodeIfPresent(PreferredCodecOption.self, forKey: .preferredCodec) ?? .hevc
-        playbackCDNRoute = try container.decodeIfPresent(PlaybackCDNRoute.self, forKey: .playbackCDNRoute) ?? .automatic
-        cdnConnectivityTestValidity = try container.decodeIfPresent(CDNConnectivityTestValidity.self, forKey: .cdnConnectivityTestValidity) ?? .hour1
-        highDynamicRangeEnabled = try container.decodeIfPresent(Bool.self, forKey: .highDynamicRangeEnabled) ?? true
-        prefersEDROutput = try container.decodeIfPresent(Bool.self, forKey: .prefersEDROutput) ?? true
-        hdrToneMapping = try container.decodeIfPresent(HDRToneMappingOption.self, forKey: .hdrToneMapping) ?? .auto
-        videoProgressBarStyle = try container.decodeIfPresent(VideoProgressBarStyle.self, forKey: .videoProgressBarStyle) ?? .system
+        historyReportInterval = try container.decodeIfPresent(
+            Int.self,
+            forKey: .historyReportInterval
+        ) ?? 10
+        allowsBackgroundPlayback = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .allowsBackgroundPlayback
+        ) ?? false
+        allowsLiveBackgroundPlayback = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .allowsLiveBackgroundPlayback
+        ) ?? false
+        allowsVideoPictureInPicture = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .allowsVideoPictureInPicture
+        ) ?? false
+        allowsLivePictureInPicture = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .allowsLivePictureInPicture
+        ) ?? false
+        liveProgressSyncEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .liveProgressSyncEnabled
+        ) ?? true
+        ambientModeEnabled = try container
+            .decodeIfPresent(Bool.self, forKey: .ambientModeEnabled) ?? false
+        ambientSamplingRate = (try? container.decode(
+            AmbientSamplingRate.self,
+            forKey: .ambientSamplingRate
+        )) ?? .fiveTimes
+        ambientGradientSpeed = (try? container.decode(
+            AmbientGradientSpeed.self,
+            forKey: .ambientGradientSpeed
+        )) ?? .normal
+        listenVideoAudioEnergyEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .listenVideoAudioEnergyEnabled
+        ) ?? false
+        listenVideoAudioDebugEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .listenVideoAudioDebugEnabled
+        ) ?? false
+        defaultQuality = try container.decodeIfPresent(
+            PreferredVideoQuality.self,
+            forKey: .defaultQuality
+        ) ?? .ultraHD4K
+        cellularDefaultQuality = try container.decodeIfPresent(
+            PreferredVideoQuality.self,
+            forKey: .cellularDefaultQuality
+        ) ?? .ultraHD4K
+        liveDefaultQuality = try container.decodeIfPresent(
+            PreferredLiveQuality.self,
+            forKey: .liveDefaultQuality
+        ) ?? .original
+        cellularLiveDefaultQuality = try container.decodeIfPresent(
+            PreferredLiveQuality.self,
+            forKey: .cellularLiveDefaultQuality
+        ) ?? .blueRay
+        defaultDolbyAudioEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .defaultDolbyAudioEnabled
+        ) ?? false
+        bufferSize = try container
+            .decodeIfPresent(VideoBufferSizeOption.self, forKey: .bufferSize) ?? .mb8
+        preferredCodec = try container.decodeIfPresent(
+            PreferredCodecOption.self,
+            forKey: .preferredCodec
+        ) ?? .hevc
+        playbackCDNRoute = try container.decodeIfPresent(
+            PlaybackCDNRoute.self,
+            forKey: .playbackCDNRoute
+        ) ?? .automatic
+        cdnConnectivityTestValidity = try container.decodeIfPresent(
+            CDNConnectivityTestValidity.self,
+            forKey: .cdnConnectivityTestValidity
+        ) ?? .hour1
+        highDynamicRangeEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .highDynamicRangeEnabled
+        ) ?? true
+        prefersEDROutput = try container
+            .decodeIfPresent(Bool.self, forKey: .prefersEDROutput) ?? true
+        hdrToneMapping = try container.decodeIfPresent(
+            HDRToneMappingOption.self,
+            forKey: .hdrToneMapping
+        ) ?? .auto
+        videoProgressBarStyle = try container.decodeIfPresent(
+            VideoProgressBarStyle.self,
+            forKey: .videoProgressBarStyle
+        ) ?? .system
     }
 }
 
@@ -298,7 +364,8 @@ enum AudioVideoSettingsStore {
 }
 
 extension Notification.Name {
-    static let audioVideoSettingsDidChange = Notification.Name("pili.audio-video-settings.did-change")
+    static let audioVideoSettingsDidChange = Notification
+        .Name("pili.audio-video-settings.did-change")
 }
 
 final class NetworkTypeMonitor {

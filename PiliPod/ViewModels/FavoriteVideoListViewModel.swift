@@ -98,7 +98,8 @@ final class FavoriteVideoListViewModel: ObservableObject {
             currentPage += 1
             let existing = Set(videos.map(\.id))
             videos.append(
-                contentsOf: Self.videoItems(from: data.medias ?? []).filter { !existing.contains($0.id) }
+                contentsOf: Self.videoItems(from: data.medias ?? [])
+                    .filter { !existing.contains($0.id) }
             )
             hasMore = data.hasMore ?? false
         } catch {

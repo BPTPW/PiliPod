@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 struct AboutView: View {
@@ -152,7 +152,8 @@ struct AboutView: View {
     }
 
     private var versionDisplayText: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let version = Bundle.main
+            .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(version)+\(build)"
     }
@@ -185,18 +186,18 @@ struct AboutView: View {
             "DedeUserID": cookies.DedeUserID,
             "DedeUserID__ckMd5": "",
             "sid": cookies.sid ?? "",
-            "buvid3": cookies.buvid3 ?? ""
+            "buvid3": cookies.buvid3 ?? "",
         ]
 
         let userDict: [String: Any] = [
             "cookies": cookieDict,
             "accessKey": loginSession.accessKey ?? "",
             "refresh": loginSession.refresh ?? "",
-            "type": loginType
+            "type": loginType,
         ]
 
         let payload: [String: Any] = [
-            uid: userDict
+            uid: userDict,
         ]
 
         do {
@@ -246,16 +247,16 @@ struct AboutView: View {
 private struct AppIconPreview: View {
     var body: some View {
         Group {
-#if canImport(UIKit)
-            if let image = appIconImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            }
-#else
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.systemGray6))
-#endif
+            #if canImport(UIKit)
+                if let image = appIconImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
+            #else
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(.systemGray6))
+            #endif
         }
         .frame(width: 72, height: 72)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -265,20 +266,20 @@ private struct AppIconPreview: View {
         }
     }
 
-#if canImport(UIKit)
-    private var appIconImage: UIImage? {
-        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
-        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
-        let files = primary?["CFBundleIconFiles"] as? [String]
+    #if canImport(UIKit)
+        private var appIconImage: UIImage? {
+            let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+            let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+            let files = primary?["CFBundleIconFiles"] as? [String]
 
-        for name in (files ?? []).reversed() {
-            if let image = UIImage(named: name) {
-                return image
+            for name in (files ?? []).reversed() {
+                if let image = UIImage(named: name) {
+                    return image
+                }
             }
+            return nil
         }
-        return nil
-    }
-#endif
+    #endif
 }
 
 private struct JSONExportDocument: FileDocument {
@@ -294,7 +295,7 @@ private struct JSONExportDocument: FileDocument {
         data = configuration.file.regularFileContents ?? Data()
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
     }
 }

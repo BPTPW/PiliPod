@@ -31,7 +31,8 @@ private struct SponsorBlockSettingsView: View {
     @State private var isEditingUserID = false
     @State private var draftUserID = ""
 
-    private let footerText = "此功能追踪你跳过了哪些片段，让用户知道他们提交的片段帮助了多少人。同时点赞会作为依据，确保垃圾信息不会污染数据库。在你每次跳过片段时，我们都会向服务器发送一条消息。希望大家开启此项设置，以便得到更准确的统计数据。:)"
+    private let footerText =
+        "此功能追踪你跳过了哪些片段，让用户知道他们提交的片段帮助了多少人。同时点赞会作为依据，确保垃圾信息不会污染数据库。在你每次跳过片段时，我们都会向服务器发送一条消息。希望大家开启此项设置，以便得到更准确的统计数据。:)"
 
     var body: some View {
         Form {
@@ -130,9 +131,9 @@ private struct SponsorBlockSettingsView: View {
                     Spacer()
                     TextField("https://www.bsbsb.top", text: $settings.serverBaseURL)
                         .textInputAutocapitalization(.never)
-#if canImport(UIKit)
+                    #if canImport(UIKit)
                         .autocorrectionDisabled()
-#endif
+                    #endif
                         .multilineTextAlignment(.trailing)
                         .foregroundStyle(.secondary)
                 }
@@ -146,7 +147,8 @@ private struct SponsorBlockSettingsView: View {
 
             Section {
                 Button {
-                    guard let url = URL(string: "https://github.com/hanydd/BilibiliSponsorBlock") else { return }
+                    guard let url = URL(string: "https://github.com/hanydd/BilibiliSponsorBlock")
+                    else { return }
                     openURL(url)
                 } label: {
                     Text("关于空降助手")
@@ -174,9 +176,9 @@ private struct SponsorBlockSettingsView: View {
                     Section {
                         TextField("用户ID", text: $draftUserID)
                             .textInputAutocapitalization(.never)
-#if canImport(UIKit)
+                        #if canImport(UIKit)
                             .autocorrectionDisabled()
-#endif
+                        #endif
                     } footer: {
                         Text("请输入至少为30个字符长度的纯字符串。")
                     }
@@ -208,7 +210,9 @@ private struct SponsorBlockSettingsView: View {
         }
     }
 
-    private func behaviorBinding(for category: SponsorBlockCategory) -> Binding<SponsorBlockSegmentBehavior> {
+    private func behaviorBinding(for category: SponsorBlockCategory)
+        -> Binding<SponsorBlockSegmentBehavior>
+    {
         Binding(
             get: { settings.behavior(for: category) },
             set: { settings.setBehavior($0, for: category) }

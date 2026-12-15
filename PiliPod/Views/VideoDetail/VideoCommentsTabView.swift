@@ -15,10 +15,22 @@ struct VideoCommentsTabView: View {
     let isEmbedded: Bool
 
     init(aid: Int, onOpenUserSpace: @escaping (Int) -> Void) {
-        self.init(oid: Int64(aid), commentType: 1, onOpenUserSpace: onOpenUserSpace, allowsPosting: true, isEmbedded: false)
+        self.init(
+            oid: Int64(aid),
+            commentType: 1,
+            onOpenUserSpace: onOpenUserSpace,
+            allowsPosting: true,
+            isEmbedded: false
+        )
     }
 
-    init(oid: Int64, commentType: Int, onOpenUserSpace: @escaping (Int) -> Void, allowsPosting: Bool = true, isEmbedded: Bool = false) {
+    init(
+        oid: Int64,
+        commentType: Int,
+        onOpenUserSpace: @escaping (Int) -> Void,
+        allowsPosting: Bool = true,
+        isEmbedded: Bool = false
+    ) {
         self.oid = oid
         self.commentType = commentType
         self.onOpenUserSpace = onOpenUserSpace
@@ -70,9 +82,13 @@ struct VideoCommentsTabView: View {
             }
             .tint(.primary)
             .padding(.trailing, 24)
-            .padding(.bottom, 24) }
+            .padding(.bottom, 24)
+            }
         }
-        .sheet(isPresented: Binding(get: { allowsPosting && showComposer }, set: { showComposer = $0 })) {
+        .sheet(isPresented: Binding(
+            get: { allowsPosting && showComposer },
+            set: { showComposer = $0 }
+        )) {
             CommentComposerSheet(
                 aid: Int(oid),
                 titleText: composerContext.titleText,
@@ -329,7 +345,10 @@ struct VideoCommentsTabView: View {
         defer { isLoading = false }
 
         do {
-            let reply = try await BiliAPI.shared.fetchVideoCommentMainList(oid: oid, type: commentType)
+            let reply = try await BiliAPI.shared.fetchVideoCommentMainList(
+                oid: oid,
+                type: commentType
+            )
             comments = reply.replies.map { toCommentItem($0) }
             nextCursor = reply.cursor.next
             hasMore = !reply.cursor.isEnd && !reply.replies.isEmpty
@@ -463,14 +482,16 @@ struct VideoCommentsTabView: View {
                 emotes: child.content.emote.mapValues { emote in
                     CommentEmote(
                         text: emote.text,
-                        url: normalizedHTTPSURLString(emote.gifURL.isEmpty ? emote.url : emote.gifURL)
+                        url: normalizedHTTPSURLString(emote.gifURL.isEmpty ? emote.url : emote
+                            .gifURL)
                     )
                 }
             )
         }
 
         return CommentItem(
-            avatarURL: reply.member.face.isEmpty ? nil : normalizedHTTPSURLString(reply.member.face),
+            avatarURL: reply.member.face
+                .isEmpty ? nil : normalizedHTTPSURLString(reply.member.face),
             mid: Int(reply.mid),
             rpid: Int(reply.id),
             username: reply.member.name.isEmpty ? "匿名用户" : reply.member.name,
@@ -604,9 +625,9 @@ private enum ComposerContext {
         switch self {
         case .mainComment:
             return "发送评论"
-        case .replyToRoot(let root):
+        case let .replyToRoot(root):
             return "回复 @\(root.username)"
-        case .replyToChild(_, let reply):
+        case let .replyToChild(_, reply):
             return "回复 @\(reply.username)"
         }
     }
@@ -615,9 +636,9 @@ private enum ComposerContext {
         switch self {
         case .mainComment:
             return "说点什么吧…"
-        case .replyToRoot(let root):
+        case let .replyToRoot(root):
             return "回复 @\(root.username)"
-        case .replyToChild(_, let reply):
+        case let .replyToChild(_, reply):
             return "回复 @\(reply.username)"
         }
     }
@@ -626,9 +647,9 @@ private enum ComposerContext {
         switch self {
         case .mainComment:
             return nil
-        case .replyToRoot(let root):
+        case let .replyToRoot(root):
             return root.rpid
-        case .replyToChild(let root, _):
+        case let .replyToChild(root, _):
             return root.rpid
         }
     }
@@ -637,9 +658,9 @@ private enum ComposerContext {
         switch self {
         case .mainComment:
             return nil
-        case .replyToRoot(let root):
+        case let .replyToRoot(root):
             return root.rpid
-        case .replyToChild(_, let reply):
+        case let .replyToChild(_, reply):
             return reply.rpid
         }
     }

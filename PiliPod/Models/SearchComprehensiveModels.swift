@@ -44,10 +44,12 @@ struct SearchComprehensiveModule: Decodable, Identifiable {
 
         switch resultType {
         case "bili_user":
-            users = try container.decodeIfPresent([SearchComprehensiveUser].self, forKey: .data) ?? []
+            users = try container
+                .decodeIfPresent([SearchComprehensiveUser].self, forKey: .data) ?? []
             videos = []
         case "video":
-            videos = try container.decodeIfPresent([SearchComprehensiveVideo].self, forKey: .data) ?? []
+            videos = try container
+                .decodeIfPresent([SearchComprehensiveVideo].self, forKey: .data) ?? []
             users = []
         default:
             users = []

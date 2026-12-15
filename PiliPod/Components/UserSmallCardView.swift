@@ -71,7 +71,7 @@ struct UserSmallCardView: View {
         Group {
             if let avatarURL = normalizedHTTPSURL(from: user.avatarURL) {
                 CachedAsyncImage(url: avatarURL) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image
                             .resizable()
                             .scaledToFill()
@@ -119,8 +119,12 @@ struct UserSmallCardView: View {
         if let subtitle, !subtitle.isEmpty {
             return subtitle
         }
-        return L10n.format("%@粉丝  %@视频", formatCount(user.followerCount), formatCount(user.videoCount))
-        //return "\(formatCount(user.followerCount))粉丝 · \(formatCount(user.videoCount))视频"
+        return L10n.format(
+            "%@粉丝  %@视频",
+            formatCount(user.followerCount),
+            formatCount(user.videoCount)
+        )
+        // return "\(formatCount(user.followerCount))粉丝 · \(formatCount(user.videoCount))视频"
     }
 }
 

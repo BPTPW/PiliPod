@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 
 /// Web 动态接口的宽松 JSON 容器。动态模块会随着服务端类型增加而变化，先保留原始结构，
 /// 再转换为页面只需要的稳定展示能力，避免未知模块导致整页解码失败。
@@ -15,20 +15,23 @@ indirect enum SpaceDynamicJSONValue: Decodable {
         if let container = try? decoder.container(keyedBy: SpaceDynamicCodingKey.self) {
             var object: [String: SpaceDynamicJSONValue] = [:]
             for key in container.allKeys {
-                object[key.stringValue] = try container.decode(SpaceDynamicJSONValue.self, forKey: key)
+                object[key.stringValue] = try container.decode(
+                    SpaceDynamicJSONValue.self,
+                    forKey: key
+                )
             }
             self = .object(object)
         } else if var container = try? decoder.unkeyedContainer() {
             var values: [SpaceDynamicJSONValue] = []
             while !container.isAtEnd {
-                values.append(try container.decode(SpaceDynamicJSONValue.self))
+                try values.append(container.decode(SpaceDynamicJSONValue.self))
             }
             self = .array(values)
         } else if let container = try? decoder.singleValueContainer() {
             if container.decodeNil() { self = .null }
             else if let value = try? container.decode(Bool.self) { self = .bool(value) }
             else if let value = try? container.decode(Double.self) { self = .number(value) }
-            else { self = .string(try container.decode(String.self)) }
+            else { self = try .string(container.decode(String.self)) }
         } else {
             self = .null
         }
@@ -73,6 +76,7 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
         let height: CGFloat?
         var id: String { url }
     }
+
     struct Original: Hashable {
         let author: Author
         let title: String?
@@ -82,6 +86,7 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
         let live: Live?
         let previewCard: PreviewCard?
     }
+
     struct Author: Hashable {
         let mid: Int?
         let name: String
@@ -156,7 +161,8 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
 
     var text: String { richText.map(\.text).joined() }
     var isDisplayable: Bool {
-        !author.name.isEmpty || !text.isEmpty || !images.isEmpty || video != nil || live != nil || previewCard != nil || original != nil
+        !author.name.isEmpty || !text.isEmpty || !images
+            .isEmpty || video != nil || live != nil || previewCard != nil || original != nil
     }
 
     static func make(from raw: SpaceDynamicJSONValue, depth: Int = 0) -> UserSpaceDynamicItem? {
@@ -195,9 +201,14 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
             live: liveFrom(major),
             previewCard: preview(from: major, additional: additional),
             statistics: Statistics(
-                like: stat.nestedCount("like", "likes") ?? stat.int("like", "likes") ?? object.int("like", "likes") ?? 0,
-                reply: stat.nestedCount("reply", "comment", "comments") ?? stat.int("reply", "comment", "comments") ?? object.int("reply", "comment", "comments") ?? 0,
-                forward: stat.nestedCount("forward", "repost", "share") ?? stat.int("forward", "repost", "share") ?? object.int("forward", "repost", "share") ?? 0,
+                like: stat.nestedCount("like", "likes") ?? stat.int("like", "likes") ?? object
+                    .int("like", "likes") ?? 0,
+                reply: stat.nestedCount("reply", "comment", "comments") ?? stat
+                    .int("reply", "comment", "comments") ?? object
+                    .int("reply", "comment", "comments") ?? 0,
+                forward: stat.nestedCount("forward", "repost", "share") ?? stat
+                    .int("forward", "repost", "share") ?? object
+                    .int("forward", "repost", "share") ?? 0,
                 likeActive: stat.nestedBool("like", "likes") ?? false
             ),
             commentTarget: CommentTarget(
@@ -206,29 +217,40 @@ struct UserSpaceDynamicItem: Identifiable, Hashable {
                 type: basic.int("comment_type")
             ),
             original: depth == 0 ? object["orig"].flatMap { make(from: $0, depth: 1).map {
-                Original(author: $0.author, title: $0.opusTitle, richText: $0.richText, images: $0.images, video: $0.video, live: $0.live, previewCard: $0.previewCard)
+                Original(
+                    author: $0.author,
+                    title: $0.opusTitle,
+                    richText: $0.richText,
+                    images: $0.images,
+                    video: $0.video,
+                    live: $0.live,
+                    previewCard: $0.previewCard
+                )
             } } : nil
         )
         return item.isDisplayable ? item : nil
     }
-
 }
 
 private extension SpaceDynamicJSONValue {
     var objectValue: [String: SpaceDynamicJSONValue]? {
         if case let .object(value) = self { return value }; return nil
     }
+
     var arrayValue: [SpaceDynamicJSONValue]? {
         if case let .array(value) = self { return value }; return nil
     }
+
     var stringValue: String? {
         switch self {
         case let .string(value): return value
-        case let .number(value): return value.rounded() == value ? String(Int(value)) : String(value)
+        case let .number(value): return value
+            .rounded() == value ? String(Int(value)) : String(value)
         case let .bool(value): return String(value)
         default: return nil
         }
     }
+
     var intValue: Int? {
         switch self {
         case let .number(value): return Int(value)
@@ -240,28 +262,55 @@ private extension SpaceDynamicJSONValue {
 }
 
 private extension Dictionary where Key == String, Value == SpaceDynamicJSONValue {
-    func string(_ keys: String...) -> String? { keys.lazy.compactMap { self[$0]?.stringValue?.trimmedDynamicText }.first }
+    func string(_ keys: String...) -> String? { keys.lazy
+        .compactMap { self[$0]?.stringValue?.trimmedDynamicText }
+        .first
+    }
+
     func int(_ keys: String...) -> Int? { keys.lazy.compactMap { self[$0]?.intValue }.first }
-    func nestedCount(_ keys: String...) -> Int? { keys.lazy.compactMap { self[$0]?.objectValue?.int("count") }.first }
+    func nestedCount(_ keys: String...) -> Int? { keys.lazy
+        .compactMap { self[$0]?.objectValue?.int("count") }
+        .first
+    }
+
     func nestedBool(_ keys: String...) -> Bool? {
-        keys.lazy.compactMap { key in
-            guard let value = self[key]?.objectValue?["status"] else { return nil }
-            if case let .bool(flag) = value { return flag }
-            return value.intValue.map { $0 != 0 }
-        }.first
+        keys.lazy
+            .compactMap { key in
+                guard let value = self[key]?.objectValue?["status"] else { return nil }
+                if case let .bool(flag) = value { return flag }
+                return value.intValue.map { $0 != 0 }
+            }
+            .first
     }
 }
 
-private func richNodes(from desc: [String: SpaceDynamicJSONValue]) -> [UserSpaceDynamicItem.RichTextNode] {
+private func richNodes(from desc: [String: SpaceDynamicJSONValue])
+    -> [UserSpaceDynamicItem.RichTextNode]
+{
     guard let nodes = desc["rich_text_nodes"]?.arrayValue else { return [] }
-    var result: [UserSpaceDynamicItem.RichTextNode] = nodes.compactMap { raw -> UserSpaceDynamicItem.RichTextNode? in
-        guard let value = raw.objectValue else { return nil }
-        let text = value.string("text", "orig_text", "raw_text") ?? ""
-        guard !text.isEmpty else { return nil }
-        let type = (value.string("type") ?? "").uppercased()
-        let kind: UserSpaceDynamicItem.RichTextNode.Kind = type.contains("EMOJI") ? .emoji : type.contains("AT") ? .mention : type.contains("TOPIC") ? .topic : type.contains("WEB") || value.string("jump_url", "url") != nil ? .link : type == "RICH_TEXT_NODE_TYPE_TEXT" ? .text : .other
-        return .init(id: UUID(), kind: kind, text: text, url: normalizedURL(value.string("jump_url", "url")), emojiURL: normalizedURL(value["emoji"]?.objectValue?.string("icon_url", "gif_url", "webp_url", "url")), rid: value.int("rid"))
-    }
+    var result: [UserSpaceDynamicItem.RichTextNode] = nodes
+        .compactMap { raw -> UserSpaceDynamicItem.RichTextNode? in
+            guard let value = raw.objectValue else { return nil }
+            let text = value.string("text", "orig_text", "raw_text") ?? ""
+            guard !text.isEmpty else { return nil }
+            let type = (value.string("type") ?? "").uppercased()
+            let kind: UserSpaceDynamicItem.RichTextNode.Kind = type
+                .contains("EMOJI") ? .emoji : type
+                .contains("AT") ? .mention : type.contains("TOPIC") ? .topic : type
+                .contains("WEB") || value
+                .string("jump_url", "url") != nil ? .link : type == "RICH_TEXT_NODE_TYPE_TEXT" ?
+                .text :
+                .other
+            return .init(
+                id: UUID(),
+                kind: kind,
+                text: text,
+                url: normalizedURL(value.string("jump_url", "url")),
+                emojiURL: normalizedURL(value["emoji"]?.objectValue?
+                    .string("icon_url", "gif_url", "webp_url", "url")),
+                rid: value.int("rid")
+            )
+        }
     result = result.map { node in
         guard node.kind == .text else { return node }
         return UserSpaceDynamicItem.RichTextNode(
@@ -283,27 +332,70 @@ private func plainNodes(_ text: String?) -> [UserSpaceDynamicItem.RichTextNode] 
 
 private func firstText(in objects: [[String: SpaceDynamicJSONValue]]) -> String? {
     let keys = ["text", "orig_text", "raw_text", "content", "summary", "desc", "title"]
-    return objects.lazy.compactMap { $0.string(keys[0], keys[1], keys[2], keys[3], keys[4], keys[5], keys[6]) }.first
+    return objects.lazy
+        .compactMap { $0.string(
+            keys[0],
+            keys[1],
+            keys[2],
+            keys[3],
+            keys[4],
+            keys[5],
+            keys[6]
+        ) }
+        .first
 }
 
 private func videoFrom(_ major: [String: SpaceDynamicJSONValue]) -> UserSpaceDynamicItem.Video? {
-    guard let archive = (major["archive"] ?? major["ugc_season"] ?? major["pgc"])?.objectValue else { return nil }
-    return .init(bvid: archive.string("bvid"), aid: archive.int("aid"), title: archive.string("title") ?? "视频", coverURL: normalizedURL(archive.string("cover", "pic")), description: archive.string("desc", "description"), duration: archive.int("duration") ?? 0, playCount: archive["stat"]?.objectValue?.int("play", "view") ?? archive.int("play", "view") ?? 0, danmakuCount: archive["stat"]?.objectValue?.int("danmaku", "reply") ?? 0, likeCount: archive["stat"]?.objectValue?.int("like") ?? 0)
+    guard let archive = (major["archive"] ?? major["ugc_season"] ?? major["pgc"])?.objectValue
+    else { return nil }
+    return .init(
+        bvid: archive.string("bvid"),
+        aid: archive.int("aid"),
+        title: archive.string("title") ?? "视频",
+        coverURL: normalizedURL(archive.string("cover", "pic")),
+        description: archive.string("desc", "description"),
+        duration: archive.int("duration") ?? 0,
+        playCount: archive["stat"]?.objectValue?.int("play", "view") ?? archive
+            .int("play", "view") ?? 0,
+        danmakuCount: archive["stat"]?.objectValue?.int("danmaku", "reply") ?? 0,
+        likeCount: archive["stat"]?.objectValue?.int("like") ?? 0
+    )
 }
 
 private func liveFrom(_ major: [String: SpaceDynamicJSONValue]) -> UserSpaceDynamicItem.Live? {
     let candidate = major["live"] ?? major["live_rcmd"]
     guard let raw = candidate else { return nil }
     let value = decodedJSONObject(from: raw) ?? raw
-    guard let roomID = findString(in: value, keys: ["room_id", "roomid", "room_id_str"]) else { return nil }
-    return .init(roomID: roomID, title: findString(in: value, keys: ["title", "room_name"]) ?? "直播", coverURL: normalizedURL(findString(in: value, keys: ["cover", "cover_from_user", "keyframe"])), onlineCount: findString(in: value, keys: ["online", "online_count", "watched_show"]) ?? "", areaName: findString(in: value, keys: ["area_name", "parent_area_name"]) ?? "", link: normalizedURL(findString(in: value, keys: ["jump_url", "link"])))
+    guard let roomID = findString(in: value, keys: ["room_id", "roomid", "room_id_str"])
+    else { return nil }
+    return .init(
+        roomID: roomID,
+        title: findString(in: value, keys: ["title", "room_name"]) ?? "直播",
+        coverURL: normalizedURL(findString(
+            in: value,
+            keys: ["cover", "cover_from_user", "keyframe"]
+        )),
+        onlineCount: findString(in: value, keys: ["online", "online_count", "watched_show"]) ?? "",
+        areaName: findString(in: value, keys: ["area_name", "parent_area_name"]) ?? "",
+        link: normalizedURL(findString(in: value, keys: ["jump_url", "link"]))
+    )
 }
 
-private func preview(from major: [String: SpaceDynamicJSONValue], additional: [String: SpaceDynamicJSONValue]) -> UserSpaceDynamicItem.PreviewCard? {
-    let candidates = ["common", "article", "pgc", "courses", "music", "medialist", "ugc_season"].compactMap { major[$0]?.objectValue } + [additional["common"]?.objectValue].compactMap { $0 }
+private func preview(
+    from major: [String: SpaceDynamicJSONValue],
+    additional: [String: SpaceDynamicJSONValue]
+) -> UserSpaceDynamicItem.PreviewCard? {
+    let candidates = ["common", "article", "pgc", "courses", "music", "medialist", "ugc_season"]
+        .compactMap { major[$0]?.objectValue } + [additional["common"]?.objectValue]
+        .compactMap { $0 }
     guard let value = candidates.first else { return nil }
     let title = value.string("title", "head_text", "name") ?? "相关内容"
-    return .init(title: title, subtitle: value.string("desc1", "desc2", "desc", "subtitle"), coverURL: normalizedURL(value.string("cover", "cover_url", "pic")), link: normalizedURL(value.string("jump_url", "url")))
+    return .init(
+        title: title,
+        subtitle: value.string("desc1", "desc2", "desc", "subtitle"),
+        coverURL: normalizedURL(value.string("cover", "cover_url", "pic")),
+        link: normalizedURL(value.string("jump_url", "url"))
+    )
 }
 
 private func uniqueImages(in roots: [SpaceDynamicJSONValue?]) -> [UserSpaceDynamicItem.ImageAsset] {
@@ -315,7 +407,7 @@ private func uniqueImages(in roots: [SpaceDynamicJSONValue?]) -> [UserSpaceDynam
         case let .object(object):
             // 图片 URL 既可能直接作为对象的 src，也可能位于嵌套 url 字段；
             // 宽高则通常位于该 URL 所属的图片对象中。
-            object.forEach { key, child in
+            for (key, child) in object {
                 if ["src", "img_src", "image_url", "img_url", "url"].contains(key.lowercased()),
                    let url = normalizedURL(child.stringValue),
                    seen.insert(url).inserted
@@ -348,7 +440,9 @@ private func findString(in value: SpaceDynamicJSONValue, keys: [String]) -> Stri
     switch value {
     case let .object(object):
         if let direct = object.string(keys.first ?? "") { return direct }
-        for key in keys { if let value = object[key]?.stringValue?.trimmedDynamicText { return value } }
+        for key in keys {
+            if let value = object[key]?.stringValue?.trimmedDynamicText { return value }
+        }
         return object.values.lazy.compactMap { findString(in: $0, keys: keys) }.first
     case let .array(values): return values.lazy.compactMap { findString(in: $0, keys: keys) }.first
     default: return nil

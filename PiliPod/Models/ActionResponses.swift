@@ -115,7 +115,8 @@ struct MessageFeedItem: Codable, Hashable {
         image = try container.decodeIfPresent(String.self, forKey: .image) ?? ""
         uri = try container.decodeIfPresent(String.self, forKey: .uri) ?? ""
         sourceContent = try container.decodeIfPresent(String.self, forKey: .sourceContent) ?? ""
-        atDetails = try container.decodeIfPresent([MessageFeedAtDetail].self, forKey: .atDetails) ?? []
+        atDetails = try container
+            .decodeIfPresent([MessageFeedAtDetail].self, forKey: .atDetails) ?? []
     }
 }
 

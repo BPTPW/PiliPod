@@ -53,18 +53,23 @@ struct LiveStreamInfoSheet: View {
 
     private var startupSection: some View {
         section("首屏加载时间线") {
-            LiveInfoRow("首帧总耗时", startup.firstFrameTime.map(milliseconds) ?? String(localized: "等待首帧"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            LiveInfoRow(
+                "首帧总耗时",
+                startup.firstFrameTime.map(milliseconds) ?? String(localized: "等待首帧")
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             ForEach(startup.events) { event in
                 HStack(alignment: .center, spacing: 3) {
                     Text(String(localized: String.LocalizationValue(event.label)))
                         .font(.caption)
                     Spacer()
-                    Text(verbatim: "\(milliseconds(event.elapsed))  (+\(milliseconds(event.duration)))")
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    Text(
+                        verbatim: "\(milliseconds(event.elapsed))  (+\(milliseconds(event.duration)))"
+                    )
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -91,21 +96,31 @@ struct LiveStreamInfoSheet: View {
             LiveInfoRow("同步状态", phaseLabel(sync.phase))
             LiveInfoRow("当前倍速", String(format: "%.2fx", playbackRate))
             LiveInfoRow("目标倍速", String(format: "%.2fx", sync.targetRate))
-            LiveInfoRow("缓冲余量 ahead", seconds(playerSnapshot.bufferedUntil - playerSnapshot.currentTime))
+            LiveInfoRow(
+                "缓冲余量 ahead",
+                seconds(playerSnapshot.bufferedUntil - playerSnapshot.currentTime)
+            )
             LiveInfoRow("平滑余量", sync.smoothedAhead.map(seconds) ?? "—")
             LiveInfoRow("倍速调整次数", "\(sync.rateChangeCount)")
             LiveInfoRow("安全回退次数", "\(sync.safetyResetCount)")
             LiveInfoRow(
                 "距上次调整",
-                sync.lastRateChangeUptime.map { seconds(ProcessInfo.processInfo.systemUptime - $0) } ?? "—"
+                sync.lastRateChangeUptime
+                    .map { seconds(ProcessInfo.processInfo.systemUptime - $0) } ?? "—"
             )
         }
     }
 
     private var playerSection: some View {
         section("播放器状态") {
-            LiveInfoRow("播放状态", playerSnapshot.isPlaying ? String(localized: "播放中") : String(localized: "已暂停"))
-            LiveInfoRow("缓冲中", playerSnapshot.isBuffering ? String(localized: "是") : String(localized: "否"))
+            LiveInfoRow(
+                "播放状态",
+                playerSnapshot.isPlaying ? String(localized: "播放中") : String(localized: "已暂停")
+            )
+            LiveInfoRow(
+                "缓冲中",
+                playerSnapshot.isBuffering ? String(localized: "是") : String(localized: "否")
+            )
             LiveInfoRow("当前时间 currentTime", seconds(playerSnapshot.currentTime))
             LiveInfoRow("缓冲末端 bufferedUntil", seconds(playerSnapshot.bufferedUntil))
             LiveInfoRow("可跳转窗口余量", streamDiagnostics?.seekableAhead.map(seconds) ?? "—")
@@ -117,10 +132,19 @@ struct LiveStreamInfoSheet: View {
 
     private var playlistSection: some View {
         section("播放列表") {
-            LiveInfoRow("MEDIA-SEQUENCE", streamDiagnostics?.playlistMediaSequence.map(String.init) ?? "—")
-            LiveInfoRow("TARGETDURATION", streamDiagnostics?.playlistTargetDuration.map(seconds) ?? "—")
+            LiveInfoRow(
+                "MEDIA-SEQUENCE",
+                streamDiagnostics?.playlistMediaSequence.map(String.init) ?? "—"
+            )
+            LiveInfoRow(
+                "TARGETDURATION",
+                streamDiagnostics?.playlistTargetDuration.map(seconds) ?? "—"
+            )
             LiveInfoRow("窗口切片数", streamDiagnostics.map { "\($0.playlistSegmentCount)" } ?? "—")
-            LiveInfoRow("最新切片时长", streamDiagnostics?.playlistLastSegmentDuration.map(seconds) ?? "—")
+            LiveInfoRow(
+                "最新切片时长",
+                streamDiagnostics?.playlistLastSegmentDuration.map(seconds) ?? "—"
+            )
             if let uri = streamDiagnostics?.lastSegmentURI, !uri.isEmpty {
                 LiveURLRow("最近请求切片", uri)
             }

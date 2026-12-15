@@ -12,8 +12,10 @@ enum ManualPictureInPictureRoute {
 
 extension Notification.Name {
     static let manualPictureInPictureDidStart = Notification.Name("manualPictureInPictureDidStart")
-    static let manualPictureInPictureRestoreRequested = Notification.Name("manualPictureInPictureRestoreRequested")
-    static let manualPictureInPictureRestoreOnHome = Notification.Name("manualPictureInPictureRestoreOnHome")
+    static let manualPictureInPictureRestoreRequested = Notification
+        .Name("manualPictureInPictureRestoreRequested")
+    static let manualPictureInPictureRestoreOnHome = Notification
+        .Name("manualPictureInPictureRestoreOnHome")
 }
 
 /// Keeps the AVPlayer-backed session alive after a manually opened PiP leaves

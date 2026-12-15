@@ -82,7 +82,7 @@ struct FavoriteVideoListView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
-                
+
                 Menu {
                     ForEach(FavoriteVideoListViewModel.SortOption.allCases) { option in
                         Button {

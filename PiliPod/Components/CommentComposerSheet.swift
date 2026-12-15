@@ -209,9 +209,11 @@ struct CommentComposerSheet: View {
                                 selectedPackageID = pkg.id
                             } label: {
                                 Group {
-                                    if let url = URL(string: normalizedHTTPS(pkg.url)), isValidRemoteURL(pkg.url) {
+                                    if let url = URL(string: normalizedHTTPS(pkg.url)),
+                                       isValidRemoteURL(pkg.url)
+                                    {
                                         CachedAsyncImage(url: url) { phase in
-                                            if case .success(let image) = phase {
+                                            if case let .success(image) = phase {
                                                 image.resizable().scaledToFit()
                                             } else {
                                                 RoundedRectangle(cornerRadius: 6)
@@ -229,7 +231,8 @@ struct CommentComposerSheet: View {
                                 .padding(.vertical, 4)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8)
-                                        .fill((selectedPackageID ?? emotePackages[0].id) == pkg.id ? Color.secondary.opacity(0.14) : .clear)
+                                        .fill((selectedPackageID ?? emotePackages[0].id) == pkg
+                                            .id ? Color.secondary.opacity(0.14) : .clear)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -240,7 +243,7 @@ struct CommentComposerSheet: View {
                 ScrollView {
                     LazyVGrid(
                         columns: [
-                            GridItem(.adaptive(minimum: 44, maximum: 56), spacing: 6)
+                            GridItem(.adaptive(minimum: 44, maximum: 56), spacing: 6),
                         ],
                         alignment: .leading,
                         spacing: 6
@@ -250,9 +253,11 @@ struct CommentComposerSheet: View {
                                 insertEmoteToken(emote.text)
                             } label: {
                                 Group {
-                                    if let url = URL(string: normalizedHTTPS(emote.url)), isValidRemoteURL(emote.url) {
+                                    if let url = URL(string: normalizedHTTPS(emote.url)),
+                                       isValidRemoteURL(emote.url)
+                                    {
                                         CachedAsyncImage(url: url) { phase in
-                                            if case .success(let image) = phase {
+                                            if case let .success(image) = phase {
                                                 image.resizable().scaledToFit()
                                             } else {
                                                 RoundedRectangle(cornerRadius: 8)
@@ -345,7 +350,8 @@ struct CommentComposerSheet: View {
         var payloads: [CommentPictureUploadPayload] = []
 
         for (index, selected) in selectedImages.enumerated() {
-            guard let jpegData = selected.uiImage.jpegData(compressionQuality: 0.88) else { continue }
+            guard let jpegData = selected.uiImage.jpegData(compressionQuality: 0.88)
+            else { continue }
             let upload = try await BiliAPI.shared.uploadCommentImage(
                 data: jpegData,
                 fileName: "comment_\(index).jpg"
@@ -366,7 +372,10 @@ struct CommentComposerSheet: View {
     private func insertEmoteToken(_ token: String) {
         let safeLocation = min(max(0, selectedRange.location), text.utf16.count)
         let nsText = text as NSString
-        let newText = nsText.replacingCharacters(in: NSRange(location: safeLocation, length: selectedRange.length), with: token)
+        let newText = nsText.replacingCharacters(
+            in: NSRange(location: safeLocation, length: selectedRange.length),
+            with: token
+        )
         text = newText
         let next = safeLocation + (token as NSString).length
         selectedRange = NSRange(location: next, length: 0)
@@ -388,7 +397,12 @@ struct CommentComposerSheet: View {
     }
 
     private func hideKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
     }
 }
 
@@ -419,7 +433,7 @@ private struct CursorTextView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: UITextView, context: Context) {
+    func updateUIView(_ uiView: UITextView, context _: Context) {
         if uiView.text != text {
             uiView.text = text
         }

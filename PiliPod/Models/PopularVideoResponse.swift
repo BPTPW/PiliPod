@@ -30,16 +30,16 @@ struct PopularVideo: Codable {
 
 extension VideoItem {
     init(from popularVideo: PopularVideo) {
-        self.bvid = popularVideo.bvid
-        self.cid = popularVideo.cid
-        self.cover = popularVideo.pic.replacingOccurrences(of: "http://", with: "https://")
-        self.title = popularVideo.title
-        self.playCount = Self.formatCount(popularVideo.stat.view)
-        self.danmakuCount = Self.formatCount(popularVideo.stat.danmaku)
-        self.uploader = popularVideo.owner.name
-        self.duration = popularVideo.duration
-        self.progressSeconds = nil
-        self.publishTimeText = Self.formatTimestamp(popularVideo.pubdate)
-        self.bottomRcmdReasonText = nil
+        bvid = popularVideo.bvid
+        cid = popularVideo.cid
+        cover = popularVideo.pic.replacingOccurrences(of: "http://", with: "https://")
+        title = popularVideo.title
+        playCount = Self.formatCount(popularVideo.stat.view)
+        danmakuCount = Self.formatCount(popularVideo.stat.danmaku)
+        uploader = popularVideo.owner.name
+        duration = popularVideo.duration
+        progressSeconds = nil
+        publishTimeText = Self.formatTimestamp(popularVideo.pubdate)
+        bottomRcmdReasonText = nil
     }
 }

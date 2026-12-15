@@ -43,12 +43,21 @@ struct AppSettingsBackupPayload: Codable {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            recommendSource = try container.decodeIfPresent(RecommendAPIMode.self, forKey: .recommendSource)
+            recommendSource = try container.decodeIfPresent(
+                RecommendAPIMode.self,
+                forKey: .recommendSource
+            )
             audioVideo = try container.decodeIfPresent(AudioVideoSettings.self, forKey: .audioVideo)
             subtitle = try container.decodeIfPresent(SubtitleSettings.self, forKey: .subtitle)
             danmaku = try container.decodeIfPresent(DanmakuEngineConfig.self, forKey: .danmaku)
-            sponsorBlock = try container.decodeIfPresent(SponsorBlockSettings.self, forKey: .sponsorBlock)
-            errorLogMaximumEntryCount = try container.decodeIfPresent(Int.self, forKey: .errorLogMaximumEntryCount)
+            sponsorBlock = try container.decodeIfPresent(
+                SponsorBlockSettings.self,
+                forKey: .sponsorBlock
+            )
+            errorLogMaximumEntryCount = try container.decodeIfPresent(
+                Int.self,
+                forKey: .errorLogMaximumEntryCount
+            )
         }
     }
 
@@ -73,10 +82,12 @@ struct AppSettingsBackupPayload: Codable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        appIdentifier = try container.decodeIfPresent(String.self, forKey: .appIdentifier) ?? "PiliPod"
+        appIdentifier = try container
+            .decodeIfPresent(String.self, forKey: .appIdentifier) ?? "PiliPod"
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         exportedAt = try container.decodeIfPresent(Date.self, forKey: .exportedAt) ?? Date()
-        settings = try container.decodeIfPresent(SettingsSnapshot.self, forKey: .settings) ?? SettingsSnapshot()
+        settings = try container
+            .decodeIfPresent(SettingsSnapshot.self, forKey: .settings) ?? SettingsSnapshot()
     }
 }
 
@@ -179,7 +190,7 @@ struct AppSettingsBackupDocument: FileDocument {
         data = configuration.file.regularFileContents ?? Data()
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
     }
 }

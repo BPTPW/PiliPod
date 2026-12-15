@@ -147,7 +147,10 @@ private struct SponsorBlockSubmitSegmentRow: View {
                         .tint(.primary)
 
                         Menu {
-                            ForEach(VideoDetailPage.SponsorBlockDraftActionType.allCases, id: \.self) { type in
+                            ForEach(
+                                VideoDetailPage.SponsorBlockDraftActionType.allCases,
+                                id: \.self
+                            ) { type in
                                 Button(type.title) {
                                     segment.actionType = type
                                 }
@@ -239,7 +242,8 @@ struct SponsorBlockSegmentsSheet: View {
                 ForEach(segments) { segment in
                     SponsorBlockSegmentRow(
                         segment: segment,
-                        category: categoryOverrides[segment.segmentID] ?? SponsorBlockCategory(rawValue: segment.category),
+                        category: categoryOverrides[segment.segmentID] ??
+                            SponsorBlockCategory(rawValue: segment.category),
                         behaviorTitle: behaviorTitle(for: segment),
                         voteSelection: voteSelections[segment.segmentID] ?? .none,
                         onVote: { vote in
@@ -263,7 +267,9 @@ struct SponsorBlockSegmentsSheet: View {
     }
 
     private func behaviorTitle(for segment: SkipSegment) -> String {
-        guard let category = categoryOverrides[segment.segmentID] ?? SponsorBlockCategory(rawValue: segment.category) else {
+        guard let category = categoryOverrides[segment.segmentID] ??
+            SponsorBlockCategory(rawValue: segment.category)
+        else {
             return "未知"
         }
         return settings.behavior(for: category).title
@@ -317,7 +323,8 @@ private struct SponsorBlockSegmentRow: View {
             Button {
                 onVote(.upvoted)
             } label: {
-                Image(systemName: voteSelection == .upvoted ? "hand.thumbsup.fill" : "hand.thumbsup")
+                Image(systemName: voteSelection == .upvoted ? "hand.thumbsup.fill" :
+                    "hand.thumbsup")
                     .foregroundStyle(voteSelection == .upvoted ? Color("BiliPink") : .primary)
             }
             .buttonStyle(.plain)
@@ -325,7 +332,8 @@ private struct SponsorBlockSegmentRow: View {
             Button {
                 onVote(.downvoted)
             } label: {
-                Image(systemName: voteSelection == .downvoted ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                Image(systemName: voteSelection == .downvoted ? "hand.thumbsdown.fill" :
+                    "hand.thumbsdown")
                     .foregroundStyle(voteSelection == .downvoted ? Color("BiliPink") : .primary)
             }
             .buttonStyle(.plain)

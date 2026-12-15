@@ -7,9 +7,9 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import Photos
-import UIKit
-import VisionKit
+    import Photos
+    import UIKit
+    import VisionKit
 #endif
 
 struct FullscreenImageViewer: View {
@@ -47,7 +47,9 @@ struct FullscreenImageViewer: View {
                             dragOffsetY = 0
                             return
                         }
-                        if value.translation.height > 120 || value.predictedEndTranslation.height > 180 {
+                        if value.translation.height > 120 || value.predictedEndTranslation
+                            .height > 180
+                        {
                             onDismiss()
                         } else {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
@@ -115,140 +117,153 @@ struct FullscreenImageViewer: View {
 }
 
 #if canImport(UIKit)
-private struct ZoomableLiveImageView: UIViewRepresentable {
-    let imageURL: String
-    @Binding var zoomScale: CGFloat
-    let onImageLoaded: (UIImage) -> Void
+    private struct ZoomableLiveImageView: UIViewRepresentable {
+        let imageURL: String
+        @Binding var zoomScale: CGFloat
+        let onImageLoaded: (UIImage) -> Void
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
+        func makeCoordinator() -> Coordinator {
+            Coordinator(parent: self)
+        }
 
-    func makeUIView(context: Context) -> UIScrollView {
-        let scrollView = UIScrollView()
-        scrollView.delegate = context.coordinator
-        scrollView.backgroundColor = .clear
-        scrollView.showsVerticalScrollIndicator = false
-        scrollView.showsHorizontalScrollIndicator = false
-        scrollView.minimumZoomScale = 1
-        scrollView.maximumZoomScale = 4
-        scrollView.bouncesZoom = true
+        func makeUIView(context: Context) -> UIScrollView {
+            let scrollView = UIScrollView()
+            scrollView.delegate = context.coordinator
+            scrollView.backgroundColor = .clear
+            scrollView.showsVerticalScrollIndicator = false
+            scrollView.showsHorizontalScrollIndicator = false
+            scrollView.minimumZoomScale = 1
+            scrollView.maximumZoomScale = 4
+            scrollView.bouncesZoom = true
 
-        let imageView = context.coordinator.imageView
-        imageView.contentMode = .scaleAspectFit
-        imageView.isUserInteractionEnabled = true
-        imageView.frame = scrollView.bounds
-        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        scrollView.addSubview(imageView)
+            let imageView = context.coordinator.imageView
+            imageView.contentMode = .scaleAspectFit
+            imageView.isUserInteractionEnabled = true
+            imageView.frame = scrollView.bounds
+            imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            scrollView.addSubview(imageView)
 
-        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        imageView.addGestureRecognizer(doubleTap)
+            let doubleTap = UITapGestureRecognizer(
+                target: context.coordinator,
+                action: #selector(Coordinator.handleDoubleTap(_:))
+            )
+            doubleTap.numberOfTapsRequired = 2
+            imageView.addGestureRecognizer(doubleTap)
 
-        context.coordinator.attachLiveTextIfAvailable()
-        context.coordinator.loadImage(urlString: imageURL)
-        return scrollView
-    }
-
-    func updateUIView(_ uiView: UIScrollView, context: Context) {
-        context.coordinator.parent = self
-        if context.coordinator.currentURL != imageURL {
-            uiView.setZoomScale(1, animated: false)
+            context.coordinator.attachLiveTextIfAvailable()
             context.coordinator.loadImage(urlString: imageURL)
-        }
-    }
-
-    final class Coordinator: NSObject, UIScrollViewDelegate {
-        var parent: ZoomableLiveImageView
-        let imageView = UIImageView()
-        var currentURL: String?
-        private var analysisInteraction: AnyObject?
-
-        init(parent: ZoomableLiveImageView) {
-            self.parent = parent
+            return scrollView
         }
 
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
-            imageView
-        }
-
-        func scrollViewDidZoom(_ scrollView: UIScrollView) {
-            parent.zoomScale = scrollView.zoomScale
-            centerImage(in: scrollView)
-        }
-
-        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-            guard let scrollView = imageView.superview as? UIScrollView else { return }
-            if scrollView.zoomScale > 1.01 {
-                scrollView.setZoomScale(1, animated: true)
-                return
-            }
-
-            let point = gesture.location(in: imageView)
-            let targetZoom: CGFloat = 2.5
-            let width = scrollView.bounds.width / targetZoom
-            let height = scrollView.bounds.height / targetZoom
-            let rect = CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height)
-            scrollView.zoom(to: rect, animated: true)
-        }
-
-        func loadImage(urlString: String) {
-            currentURL = urlString
-            guard let url = URL(string: urlString) else {
-                imageView.image = nil
-                return
-            }
-            Task {
-                guard !Task.isCancelled,
-                      let image = await SharedRemoteImageStore.shared.image(for: url) else { return }
-                await MainActor.run {
-                    guard self.currentURL == urlString else { return }
-                    self.imageView.image = image
-                    self.parent.onImageLoaded(image)
-                    self.updateLiveTextAnalysis(with: image)
-                }
+        func updateUIView(_ uiView: UIScrollView, context: Context) {
+            context.coordinator.parent = self
+            if context.coordinator.currentURL != imageURL {
+                uiView.setZoomScale(1, animated: false)
+                context.coordinator.loadImage(urlString: imageURL)
             }
         }
 
-        private func centerImage(in scrollView: UIScrollView) {
-            let boundsSize = scrollView.bounds.size
-            var frameToCenter = imageView.frame
+        final class Coordinator: NSObject, UIScrollViewDelegate {
+            var parent: ZoomableLiveImageView
+            let imageView = UIImageView()
+            var currentURL: String?
+            private var analysisInteraction: AnyObject?
 
-            frameToCenter.origin.x = frameToCenter.size.width < boundsSize.width
-                ? (boundsSize.width - frameToCenter.size.width) / 2 : 0
-            frameToCenter.origin.y = frameToCenter.size.height < boundsSize.height
-                ? (boundsSize.height - frameToCenter.size.height) / 2 : 0
-
-            imageView.frame = frameToCenter
-        }
-
-        func attachLiveTextIfAvailable() {
-            if #available(iOS 16.0, *) {
-                let interaction = ImageAnalysisInteraction()
-                interaction.preferredInteractionTypes = .automatic
-                imageView.addInteraction(interaction)
-                analysisInteraction = interaction
+            init(parent: ZoomableLiveImageView) {
+                self.parent = parent
             }
-        }
 
-        func updateLiveTextAnalysis(with image: UIImage) {
-            guard #available(iOS 16.0, *),
-                  let interaction = analysisInteraction as? ImageAnalysisInteraction else { return }
-            Task {
-                let analyzer = ImageAnalyzer()
-                do {
-                    let analysis = try await analyzer.analyze(
-                        image,
-                        configuration: ImageAnalyzer.Configuration([.text, .machineReadableCode])
-                    )
-                    await MainActor.run {
-                        interaction.analysis = analysis
-                    }
-                } catch {
+            func viewForZooming(in _: UIScrollView) -> UIView? {
+                imageView
+            }
+
+            func scrollViewDidZoom(_ scrollView: UIScrollView) {
+                parent.zoomScale = scrollView.zoomScale
+                centerImage(in: scrollView)
+            }
+
+            @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+                guard let scrollView = imageView.superview as? UIScrollView else { return }
+                if scrollView.zoomScale > 1.01 {
+                    scrollView.setZoomScale(1, animated: true)
                     return
                 }
+
+                let point = gesture.location(in: imageView)
+                let targetZoom: CGFloat = 2.5
+                let width = scrollView.bounds.width / targetZoom
+                let height = scrollView.bounds.height / targetZoom
+                let rect = CGRect(
+                    x: point.x - width / 2,
+                    y: point.y - height / 2,
+                    width: width,
+                    height: height
+                )
+                scrollView.zoom(to: rect, animated: true)
+            }
+
+            func loadImage(urlString: String) {
+                currentURL = urlString
+                guard let url = URL(string: urlString) else {
+                    imageView.image = nil
+                    return
+                }
+                Task {
+                    guard !Task.isCancelled,
+                          let image = await SharedRemoteImageStore.shared.image(for: url)
+                    else { return }
+                    await MainActor.run {
+                        guard self.currentURL == urlString else { return }
+                        self.imageView.image = image
+                        self.parent.onImageLoaded(image)
+                        self.updateLiveTextAnalysis(with: image)
+                    }
+                }
+            }
+
+            private func centerImage(in scrollView: UIScrollView) {
+                let boundsSize = scrollView.bounds.size
+                var frameToCenter = imageView.frame
+
+                frameToCenter.origin.x = frameToCenter.size.width < boundsSize.width
+                    ? (boundsSize.width - frameToCenter.size.width) / 2 : 0
+                frameToCenter.origin.y = frameToCenter.size.height < boundsSize.height
+                    ? (boundsSize.height - frameToCenter.size.height) / 2 : 0
+
+                imageView.frame = frameToCenter
+            }
+
+            func attachLiveTextIfAvailable() {
+                if #available(iOS 16.0, *) {
+                    let interaction = ImageAnalysisInteraction()
+                    interaction.preferredInteractionTypes = .automatic
+                    imageView.addInteraction(interaction)
+                    analysisInteraction = interaction
+                }
+            }
+
+            func updateLiveTextAnalysis(with image: UIImage) {
+                guard #available(iOS 16.0, *),
+                      let interaction = analysisInteraction as? ImageAnalysisInteraction
+                else { return }
+                Task {
+                    let analyzer = ImageAnalyzer()
+                    do {
+                        let analysis = try await analyzer.analyze(
+                            image,
+                            configuration: ImageAnalyzer.Configuration([
+                                .text,
+                                .machineReadableCode,
+                            ])
+                        )
+                        await MainActor.run {
+                            interaction.analysis = analysis
+                        }
+                    } catch {
+                        return
+                    }
+                }
             }
         }
     }
-}
 #endif

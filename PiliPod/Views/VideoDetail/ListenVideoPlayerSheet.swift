@@ -1,6 +1,6 @@
 import SwiftUI
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// A music-detail presentation backed by the video's existing player session.
@@ -27,9 +27,9 @@ struct ListenVideoPlayerSheet: View {
     static var presentationBackground: LinearGradient {
         LinearGradient(
             colors: [
-                Color(red: 99/255, green: 99/255, blue: 102/255), // 固定对应 Gray2
-                Color(red: 58/255, green: 58/255, blue: 60/255),  // 固定对应 Gray4
-                Color(red: 72/255, green: 72/255, blue: 74/255)   // 固定对应 Gray3
+                Color(red: 99 / 255, green: 99 / 255, blue: 102 / 255), // 固定对应 Gray2
+                Color(red: 58 / 255, green: 58 / 255, blue: 60 / 255), // 固定对应 Gray4
+                Color(red: 72 / 255, green: 72 / 255, blue: 74 / 255), // 固定对应 Gray3
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -85,7 +85,7 @@ struct ListenVideoPlayerSheet: View {
                     VStack(alignment: .leading, spacing: 7) {
                         MarqueeTitle(text: title)
                             .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.white)
+                            .foregroundStyle(Color.white)
 
                         Text(artist.isEmpty ? "--" : artist)
                             .font(.system(size: 16, weight: .regular))
@@ -227,7 +227,6 @@ struct ListenVideoPlayerSheet: View {
             dismissPresentation()
         }
     }
-
 }
 
 private struct ListenVideoAudioDebugOverlay: View {
@@ -246,8 +245,12 @@ private struct ListenVideoAudioDebugOverlay: View {
             Text(String(format: "player %.2fs", playbackTime))
                 .font(.system(size: 10, design: .monospaced))
             if let envelopeTime {
-                Text(String(format: "envelope %.2fs  delta %+.2fs", envelopeTime, envelopeTime - playbackTime))
-                    .font(.system(size: 10, design: .monospaced))
+                Text(String(
+                    format: "envelope %.2fs  delta %+.2fs",
+                    envelopeTime,
+                    envelopeTime - playbackTime
+                ))
+                .font(.system(size: 10, design: .monospaced))
             } else {
                 Text("envelope loading")
                     .font(.system(size: 10, design: .monospaced))
@@ -326,7 +329,7 @@ private struct ListenVideoDynamicBackground: View {
             source.topLeading.swiftUIColor,
             source.topTrailing.swiftUIColor,
             source.bottomLeading.swiftUIColor,
-            source.bottomTrailing.swiftUIColor
+            source.bottomTrailing.swiftUIColor,
         ]
     }
 
@@ -347,16 +350,24 @@ private struct ListenVideoDynamicBackground: View {
                 width: 3,
                 height: 3,
                 points: [
-                    SIMD2<Float>(0, 0), SIMD2<Float>(0.5 + horizontalMotion * 0.38, 0), SIMD2<Float>(1, 0),
+                    SIMD2<Float>(0, 0), SIMD2<Float>(0.5 + horizontalMotion * 0.38, 0),
+                    SIMD2<Float>(
+                        1,
+                        0
+                    ),
                     SIMD2<Float>(0, 0.5 - verticalMotion * 0.42),
                     SIMD2<Float>(0.5 + horizontalMotion, 0.5 + verticalMotion),
                     SIMD2<Float>(1, 0.5 + verticalMotion * 0.55),
-                    SIMD2<Float>(0, 1), SIMD2<Float>(0.5 - horizontalMotion * 0.58, 1), SIMD2<Float>(1, 1)
+                    SIMD2<Float>(0, 1), SIMD2<Float>(0.5 - horizontalMotion * 0.58, 1),
+                    SIMD2<Float>(
+                        1,
+                        1
+                    ),
                 ],
                 colors: [
                     colors[0], colors[1], colors[0],
                     colors[2], colors[3], colors[1],
-                    colors[2], colors[0], colors[3]
+                    colors[2], colors[0], colors[3],
                 ]
             )
             .scaleEffect(1.10)
@@ -366,7 +377,7 @@ private struct ListenVideoDynamicBackground: View {
                     colors: [
                         colors[1].opacity(0.08 + Double(highlight) * 0.50),
                         colors[3].opacity(0.03 + Double(highlight) * 0.18),
-                        .clear
+                        .clear,
                     ],
                     center: .center,
                     startRadius: 0,
@@ -415,59 +426,59 @@ private struct TopRoundedRectangle: Shape {
 }
 
 #if canImport(UIKit)
-private struct ListenVideoArtwork: View {
-    let url: URL?
-    let addsShadow: Bool
+    private struct ListenVideoArtwork: View {
+        let url: URL?
+        let addsShadow: Bool
 
-    @State private var artwork: UIImage?
+        @State private var artwork: UIImage?
 
-    var body: some View {
-        GeometryReader { geo in
-            if let artwork {
-                let size = fittedSize(for: artwork.size, in: geo.size)
+        var body: some View {
+            GeometryReader { geo in
+                if let artwork {
+                    let size = fittedSize(for: artwork.size, in: geo.size)
 
-                Image(uiImage: artwork)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(
-                        color: .black.opacity(addsShadow ? 0.28 : 0),
-                        radius: addsShadow ? 22 : 0,
-                        x: 0,
-                        y: addsShadow ? 14 : 0
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                Color.clear
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: size.width, height: size.height)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .shadow(
+                            color: .black.opacity(addsShadow ? 0.28 : 0),
+                            radius: addsShadow ? 22 : 0,
+                            x: 0,
+                            y: addsShadow ? 14 : 0
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Color.clear
+                }
+            }
+            .task(id: url) {
+                guard let url else {
+                    artwork = nil
+                    return
+                }
+                artwork = await SharedRemoteImageStore.shared.image(for: url)
             }
         }
-        .task(id: url) {
-            guard let url else {
-                artwork = nil
-                return
-            }
-            artwork = await SharedRemoteImageStore.shared.image(for: url)
-        }
-    }
 
-    private func fittedSize(for imageSize: CGSize, in container: CGSize) -> CGSize {
-        guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
-        let imageRatio = imageSize.width / imageSize.height
-        let containerRatio = container.width / max(container.height, 1)
-        if imageRatio > containerRatio {
-            return CGSize(width: container.width, height: container.width / imageRatio)
+        private func fittedSize(for imageSize: CGSize, in container: CGSize) -> CGSize {
+            guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
+            let imageRatio = imageSize.width / imageSize.height
+            let containerRatio = container.width / max(container.height, 1)
+            if imageRatio > containerRatio {
+                return CGSize(width: container.width, height: container.width / imageRatio)
+            }
+            return CGSize(width: container.height * imageRatio, height: container.height)
         }
-        return CGSize(width: container.height * imageRatio, height: container.height)
     }
-}
 #else
-private struct ListenVideoArtwork: View {
-    let url: URL?
-    let addsShadow: Bool
+    private struct ListenVideoArtwork: View {
+        let url: URL?
+        let addsShadow: Bool
 
-    var body: some View { Color.clear }
-}
+        var body: some View { Color.clear }
+    }
 #endif
 
 private struct ListenVideoProgressControl: View {
@@ -532,12 +543,18 @@ private struct ListenVideoProgressControl: View {
                 if !isDragging {
                     isDragging = true
                 }
-                let base = dragStartProgress ?? dragProgress ?? normalizedProgress(currentTime, duration: duration)
+                let base = dragStartProgress ?? dragProgress ?? normalizedProgress(
+                    currentTime,
+                    duration: duration
+                )
                 dragStartProgress = base
                 dragProgress = min(max(base + value.translation.width / width, 0), 1)
             }
             .onEnded { value in
-                let base = dragStartProgress ?? dragProgress ?? normalizedProgress(currentTime, duration: duration)
+                let base = dragStartProgress ?? dragProgress ?? normalizedProgress(
+                    currentTime,
+                    duration: duration
+                )
                 let progress = min(max(base + value.translation.width / width, 0), 1)
                 dragProgress = nil
                 dragStartProgress = nil
@@ -550,8 +567,8 @@ private struct ListenVideoProgressControl: View {
     private func formatTime(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds > 0 else { return "00:00" }
         let total = Int(seconds.rounded(.down))
-        let hours = total / 3_600
-        let minutes = (total % 3_600) / 60
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
         let remainingSeconds = total % 60
         if hours > 0 {
             return String(format: "%d:%02d:%02d", hours, minutes, remainingSeconds)
@@ -638,7 +655,9 @@ private struct MarqueeTitle: View {
 
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
                 let cycle = 10.0
-                let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: cycle)
+                let phase = context.date
+                    .timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: cycle)
                 let progress = min(max((phase - 1) / (cycle - 2), 0), 1)
 
                 Text(text)

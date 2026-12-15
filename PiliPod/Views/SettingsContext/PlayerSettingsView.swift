@@ -90,7 +90,9 @@ private struct PlayerSettingsView: View {
             }
             Section {
                 Picker("观看记录上报间隔", selection: $settings.historyReportInterval) {
-                    ForEach(AudioVideoSettings.supportedHistoryReportIntervals, id: \.self) { interval in
+                    ForEach(AudioVideoSettings.supportedHistoryReportIntervals,
+                            id: \.self)
+                    { interval in
                         Text("\(interval)s").tag(interval)
                     }
                 }
@@ -103,15 +105,19 @@ private struct PlayerSettingsView: View {
                 Button("恢复默认") {
                     settings.historyReportInterval = defaultSettings.historyReportInterval
                     settings.allowsBackgroundPlayback = defaultSettings.allowsBackgroundPlayback
-                    settings.allowsLiveBackgroundPlayback = defaultSettings.allowsLiveBackgroundPlayback
-                    settings.allowsVideoPictureInPicture = defaultSettings.allowsVideoPictureInPicture
+                    settings.allowsLiveBackgroundPlayback = defaultSettings
+                        .allowsLiveBackgroundPlayback
+                    settings.allowsVideoPictureInPicture = defaultSettings
+                        .allowsVideoPictureInPicture
                     settings.allowsLivePictureInPicture = defaultSettings.allowsLivePictureInPicture
                     settings.liveProgressSyncEnabled = defaultSettings.liveProgressSyncEnabled
                     settings.ambientModeEnabled = defaultSettings.ambientModeEnabled
                     settings.ambientSamplingRate = defaultSettings.ambientSamplingRate
                     settings.ambientGradientSpeed = defaultSettings.ambientGradientSpeed
-                    settings.listenVideoAudioEnergyEnabled = defaultSettings.listenVideoAudioEnergyEnabled
-                    settings.listenVideoAudioDebugEnabled = defaultSettings.listenVideoAudioDebugEnabled
+                    settings.listenVideoAudioEnergyEnabled = defaultSettings
+                        .listenVideoAudioEnergyEnabled
+                    settings.listenVideoAudioDebugEnabled = defaultSettings
+                        .listenVideoAudioDebugEnabled
                     settings.videoProgressBarStyle = defaultSettings.videoProgressBarStyle
                 }
             }

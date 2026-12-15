@@ -7,9 +7,9 @@
 
 import SwiftUI
 #if canImport(UIKit)
-import AVFAudio
-import MediaPlayer
-import UIKit
+    import AVFAudio
+    import MediaPlayer
+    import UIKit
 #endif
 
 struct LivePlayerView: View {
@@ -104,7 +104,6 @@ struct LivePlayerView: View {
                     )
                     .allowsHitTesting(false)
                 }
-
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -178,21 +177,24 @@ struct LivePlayerView: View {
         guard aspectRatio > canvasAspectRatio else {
             return CGSize(width: containerSize.height * aspectRatio, height: containerSize.height)
         }
-        return CGSize(width: containerSize.width, height: containerSize.width / max(aspectRatio, 0.01))
+        return CGSize(
+            width: containerSize.width,
+            height: containerSize.width / max(aspectRatio, 0.01)
+        )
     }
 
-#if canImport(UIKit)
-    private func currentScreenBrightness() -> Double {
-        Double(UIScreen.main.brightness)
-    }
+    #if canImport(UIKit)
+        private func currentScreenBrightness() -> Double {
+            Double(UIScreen.main.brightness)
+        }
 
-    private func setScreenBrightness(_ value: Double) {
-        UIScreen.main.brightness = CGFloat(clampUnit(value))
-    }
-#else
-    private func currentScreenBrightness() -> Double { 0.5 }
-    private func setScreenBrightness(_ value: Double) { _ = value }
-#endif
+        private func setScreenBrightness(_ value: Double) {
+            UIScreen.main.brightness = CGFloat(clampUnit(value))
+        }
+    #else
+        private func currentScreenBrightness() -> Double { 0.5 }
+        private func setScreenBrightness(_ value: Double) { _ = value }
+    #endif
 
     private func currentSystemVolume() -> Double {
         clampUnit(systemVolumeControl.currentVolume)
@@ -247,32 +249,32 @@ struct LivePlayerView: View {
 }
 
 #if canImport(UIKit)
-private struct LivePlayerSystemVolumeController {
-    private let volumeView: MPVolumeView
-    private let slider: UISlider?
+    private struct LivePlayerSystemVolumeController {
+        private let volumeView: MPVolumeView
+        private let slider: UISlider?
 
-    init() {
-        let view = MPVolumeView(frame: .zero)
-        view.showsRouteButton = false
-        view.isHidden = true
-        volumeView = view
-        slider = view.subviews.compactMap { $0 as? UISlider }.first
-    }
+        init() {
+            let view = MPVolumeView(frame: .zero)
+            view.showsRouteButton = false
+            view.isHidden = true
+            volumeView = view
+            slider = view.subviews.compactMap { $0 as? UISlider }.first
+        }
 
-    var currentVolume: Double {
-        Double(AVAudioSession.sharedInstance().outputVolume)
-    }
+        var currentVolume: Double {
+            Double(AVAudioSession.sharedInstance().outputVolume)
+        }
 
-    func setVolume(_ value: Double) {
-        slider?.setValue(Float(value), animated: false)
-        slider?.sendActions(for: .valueChanged)
+        func setVolume(_ value: Double) {
+            slider?.setValue(Float(value), animated: false)
+            slider?.sendActions(for: .valueChanged)
+        }
     }
-}
 #else
-private struct LivePlayerSystemVolumeController {
-    var currentVolume: Double { 0.5 }
-    func setVolume(_ value: Double) {
-        _ = value
+    private struct LivePlayerSystemVolumeController {
+        var currentVolume: Double { 0.5 }
+        func setVolume(_ value: Double) {
+            _ = value
+        }
     }
-}
 #endif

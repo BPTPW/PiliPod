@@ -12,7 +12,15 @@ struct ErrorLogEntry: Identifiable, Codable, Equatable {
     let code: Int?
     let source: String
 
-    init(timestamp: Date = .now, context: String, message: String, details: String? = nil, domain: String? = nil, code: Int? = nil, source: String) {
+    init(
+        timestamp: Date = .now,
+        context: String,
+        message: String,
+        details: String? = nil,
+        domain: String? = nil,
+        code: Int? = nil,
+        source: String
+    ) {
         id = UUID()
         self.timestamp = timestamp
         self.context = context
@@ -62,7 +70,7 @@ final class ErrorLogService: ObservableObject {
         let details = [
             "描述：\(error.localizedDescription)",
             failureReason.map { "失败原因：\($0)" },
-            recoverySuggestion.map { "恢复建议：\($0)" }
+            recoverySuggestion.map { "恢复建议：\($0)" },
         ]
         .compactMap { $0 }
         .joined(separator: "\n")
@@ -166,7 +174,8 @@ final class ErrorLogService: ObservableObject {
               newest.domain == entry.domain,
               newest.code == entry.code
         else { return false }
-        return entry.timestamp.timeIntervalSince(newest.timestamp) < Self.duplicateSuppressionInterval
+        return entry.timestamp.timeIntervalSince(newest.timestamp) < Self
+            .duplicateSuppressionInterval
     }
 
     private static func shouldRecord(_ error: Error) -> Bool {
@@ -192,7 +201,7 @@ final class ErrorLogService: ObservableObject {
             (
                 "(?i)([?&][^=&#\\s]+)=([^&#\\s]*)",
                 "$1=<redacted>"
-            )
+            ),
         ]
         return patterns.reduce(text) { result, item in
             result.replacingOccurrences(of: item.0, with: item.1, options: .regularExpression)

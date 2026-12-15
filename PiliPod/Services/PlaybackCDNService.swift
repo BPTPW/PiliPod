@@ -122,7 +122,10 @@ enum PlaybackCDNPlanner {
     /// Replaces just the host using URLComponents, preserving scheme, port,
     /// path, query (including signatures), fragments, and all other parts.
     static func safelyRewritingHost(of url: URL, to host: String) -> URL? {
-        guard canRewriteMediaURL(url), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+        guard canRewriteMediaURL(url), var components = URLComponents(
+            url: url,
+            resolvingAgainstBaseURL: false
+        ) else {
             return nil
         }
         components.host = host
@@ -140,7 +143,11 @@ enum PlaybackCDNPlanner {
         switch route {
         case .automatic:
             let selected = PlaybackCDNAutoTestStore.load()?.selectedRoute ?? .original
-            return candidates(primary: primary, backups: backups, route: selected == .automatic ? .original : selected)
+            return candidates(
+                primary: primary,
+                backups: backups,
+                route: selected == .automatic ? .original : selected
+            )
         case .original:
             return originals
         case .backup:
@@ -185,7 +192,8 @@ final class PlaybackCDNProbeURLStore: @unchecked Sendable {
     }
 }
 
-enum PlaybackCDNProbeMode: String, Codable, Sendable { case realPlaybackURL, hostConnectivityReference }
+enum PlaybackCDNProbeMode: String, Codable,
+    Sendable { case realPlaybackURL, hostConnectivityReference }
 
 struct PlaybackCDNProbeResult: Identifiable, Codable, Equatable, Sendable {
     let route: PlaybackCDNRoute
@@ -272,7 +280,8 @@ final class PlaybackCDNAutoTestCoordinator {
             guard !Task.isCancelled else { return }
             let results = await PlaybackCDNProbeService.probeAll(playbackURLs: playbackURLs)
             guard !Task.isCancelled else { return }
-            let selected = results.first(where: { $0.didSucceed && !$0.isWeakReference })?.route ?? .original
+            let selected = results.first(where: { $0.didSucceed && !$0.isWeakReference })?
+                .route ?? .original
             PlaybackCDNAutoTestStore.save(
                 PlaybackCDNAutoTestRecord(
                     testedAt: Date(),
@@ -303,22 +312,47 @@ enum PlaybackCDNProbeService {
                 group.addTask { await probe(route: route, playbackURLs: playbackURLs) }
             }
             var results = [PlaybackCDNProbeResult]()
-            for await result in group { results.append(result) }
+            for await result in group {
+                results.append(result)
+            }
             return results.sorted(by: sort)
         }
     }
 
-    private static func probe(route: PlaybackCDNRoute, playbackURLs: [URL]) async -> PlaybackCDNProbeResult {
+    private static func probe(route: PlaybackCDNRoute,
+                              playbackURLs: [URL]) async -> PlaybackCDNProbeResult
+    {
         guard let host = route.host else {
-            return PlaybackCDNProbeResult(route: route, elapsedMilliseconds: nil, httpStatusCode: nil, didSucceed: false, mode: .hostConnectivityReference)
+            return PlaybackCDNProbeResult(
+                route: route,
+                elapsedMilliseconds: nil,
+                httpStatusCode: nil,
+                didSucceed: false,
+                mode: .hostConnectivityReference
+            )
         }
-        let realURL = playbackURLs.compactMap { PlaybackCDNPlanner.safelyRewritingHost(of: $0, to: host) }.first
-        let mode: PlaybackCDNProbeMode = realURL == nil ? .hostConnectivityReference : .realPlaybackURL
+        let realURL = playbackURLs.compactMap { PlaybackCDNPlanner.safelyRewritingHost(
+            of: $0,
+            to: host
+        ) }
+        .first
+        let mode: PlaybackCDNProbeMode = realURL == nil ? .hostConnectivityReference :
+            .realPlaybackURL
         guard let url = realURL ?? URL(string: "https://\(host)\(bareProbePath)") else {
-            return PlaybackCDNProbeResult(route: route, elapsedMilliseconds: nil, httpStatusCode: nil, didSucceed: false, mode: mode)
+            return PlaybackCDNProbeResult(
+                route: route,
+                elapsedMilliseconds: nil,
+                httpStatusCode: nil,
+                didSucceed: false,
+                mode: mode
+            )
         }
 
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: timeout)
+        var request = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
+            timeoutInterval: timeout
+        )
         request.httpMethod = "GET"
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
@@ -330,16 +364,34 @@ enum PlaybackCDNProbeService {
         let start = Date()
         do {
             let (data, response) = try await session.data(for: request)
-            let elapsed = Int(Date().timeIntervalSince(start) * 1_000)
+            let elapsed = Int(Date().timeIntervalSince(start) * 1000)
             let status = (response as? HTTPURLResponse)?.statusCode
             let success = status == 206
                 || status == 200 && data.count <= smallResponseLimit
                 || mode == .realPlaybackURL && (300 ... 399).contains(status ?? 0)
-            return PlaybackCDNProbeResult(route: route, elapsedMilliseconds: elapsed, httpStatusCode: status, didSucceed: success, mode: mode)
+            return PlaybackCDNProbeResult(
+                route: route,
+                elapsedMilliseconds: elapsed,
+                httpStatusCode: status,
+                didSucceed: success,
+                mode: mode
+            )
         } catch is CancellationError {
-            return PlaybackCDNProbeResult(route: route, elapsedMilliseconds: nil, httpStatusCode: nil, didSucceed: false, mode: mode)
+            return PlaybackCDNProbeResult(
+                route: route,
+                elapsedMilliseconds: nil,
+                httpStatusCode: nil,
+                didSucceed: false,
+                mode: mode
+            )
         } catch {
-            return PlaybackCDNProbeResult(route: route, elapsedMilliseconds: nil, httpStatusCode: nil, didSucceed: false, mode: mode)
+            return PlaybackCDNProbeResult(
+                route: route,
+                elapsedMilliseconds: nil,
+                httpStatusCode: nil,
+                didSucceed: false,
+                mode: mode
+            )
         }
     }
 

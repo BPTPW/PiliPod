@@ -54,7 +54,9 @@ struct MessageFeedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .environment(\.openURL, OpenURLAction { url in
-            guard url.scheme == "pilipod", url.host == "user", let mid = Int(url.pathComponents.dropFirst().first ?? "") else {
+            guard url.scheme == "pilipod", url.host == "user",
+                  let mid = Int(url.pathComponents.dropFirst().first ?? "")
+            else {
                 return .systemAction
             }
             selectedUserMID = mid
@@ -79,7 +81,8 @@ struct MessageFeedView: View {
             ForEach(replyItems, id: \.id) { item in
                 MessageFeedRow(
                     avatarUsers: [item.user],
-                    title: Text(item.user.nickname) + Text(" 回复了你的\(item.item.business)").foregroundStyle(.secondary),
+                    title: Text(item.user.nickname) + Text(" 回复了你的\(item.item.business)")
+                        .foregroundStyle(.secondary),
                     content: item.item.sourceContent,
                     timestamp: item.replyTime,
                     item: item.item,
@@ -140,7 +143,9 @@ struct MessageFeedView: View {
 
     private func likeTitle(_ item: LikeMessageFeedItem) -> Text {
         let names = item.users.prefix(2).map(\.nickname).joined(separator: "、")
-        let suffix = item.counts >= 2 ? " 等\(item.counts)人赞了我的\(item.item.business)" : " 赞了我的\(item.item.business)"
+        let suffix = item
+            .counts >= 2 ? " 等\(item.counts)人赞了我的\(item.item.business)" :
+            " 赞了我的\(item.item.business)"
         return Text(names) + Text(suffix).foregroundStyle(.secondary)
     }
 
@@ -173,7 +178,8 @@ struct MessageFeedView: View {
     }
 
     private static func videoID(from uri: String) -> String? {
-        guard let url = URL(string: uri), let host = url.host, host.contains("bilibili.com") else { return nil }
+        guard let url = URL(string: uri), let host = url.host,
+              host.contains("bilibili.com") else { return nil }
         let parts = url.path.split(separator: "/")
         guard let value = parts.last else { return nil }
         if value.lowercased().hasPrefix("bv") { return String(value) }
@@ -216,7 +222,8 @@ private struct MessageFeedRow: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
-                    Text(Self.dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp))))
+                    Text(Self.dateFormatter
+                        .string(from: Date(timeIntervalSince1970: TimeInterval(timestamp))))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -228,7 +235,7 @@ private struct MessageFeedRow: View {
             Button(action: onContentTap) {
                 ZStack(alignment: .bottomLeading) {
                     CachedAsyncImage(url: URL(string: item.image)) { phase in
-                        if case .success(let image) = phase {
+                        if case let .success(image) = phase {
                             image.resizable().scaledToFill()
                         } else {
                             Color.secondary.opacity(0.12)
@@ -268,10 +275,14 @@ private struct AvatarStack: View {
         ZStack {
             ForEach(Array(users.enumerated()), id: \.element.mid) { index, user in
                 CachedAsyncImage(url: URL(string: user.avatar)) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image.resizable().scaledToFill()
                     } else {
-                        Image(systemName: "person.fill").resizable().scaledToFit().padding(12).foregroundStyle(.secondary)
+                        Image(systemName: "person.fill")
+                            .resizable()
+                            .scaledToFit()
+                            .padding(12)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 48, height: 48)

@@ -90,7 +90,7 @@ private struct FavoriteFolderRowView: View {
             .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
         }
         .padding(10)
-        .glassEffect(.regular.interactive(),in: RoundedRectangle(cornerRadius: 15))
+        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 15))
     }
 }
 

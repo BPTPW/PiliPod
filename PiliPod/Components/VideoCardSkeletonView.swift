@@ -61,7 +61,7 @@ private struct ShimmerModifier: ViewModifier {
                         stops: [
                             .init(color: .clear, location: 0.42),
                             .init(color: Color.white.opacity(0.16), location: 0.5),
-                            .init(color: .clear, location: 0.58)
+                            .init(color: .clear, location: 0.58),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing

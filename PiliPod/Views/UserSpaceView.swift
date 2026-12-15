@@ -78,10 +78,33 @@ struct UserSpaceView: View {
                 item: dynamic,
                 onVideoTap: { video in
                     guard let bvid = video.bvid, !bvid.isEmpty else { return }
-                    selectedVideo = VideoItem(bvid: bvid, cid: nil, cover: video.coverURL ?? "", title: video.title, playCount: VideoItem.formatCount(video.playCount), danmakuCount: VideoItem.formatCount(video.danmakuCount), uploader: dynamic.author.name, duration: video.duration, progressSeconds: nil, publishTimeText: dynamic.author.publishTime ?? "--", bottomRcmdReasonText: nil)
+                    selectedVideo = VideoItem(
+                        bvid: bvid,
+                        cid: nil,
+                        cover: video.coverURL ?? "",
+                        title: video.title,
+                        playCount: VideoItem.formatCount(video.playCount),
+                        danmakuCount: VideoItem.formatCount(video.danmakuCount),
+                        uploader: dynamic.author.name,
+                        duration: video.duration,
+                        progressSeconds: nil,
+                        publishTimeText: dynamic.author.publishTime ?? "--",
+                        bottomRcmdReasonText: nil
+                    )
                 },
                 onLiveTap: { live in
-                    selectedLiveRoom = LiveCardModel(roomId: live.roomID, uid: dynamic.author.mid, title: live.title, coverURL: live.coverURL ?? "", onlineCount: live.onlineCount, anchorName: dynamic.author.name, faceURL: dynamic.author.faceURL ?? "", areaName: live.areaName, badgeText: "直播中", link: live.link)
+                    selectedLiveRoom = LiveCardModel(
+                        roomId: live.roomID,
+                        uid: dynamic.author.mid,
+                        title: live.title,
+                        coverURL: live.coverURL ?? "",
+                        onlineCount: live.onlineCount,
+                        anchorName: dynamic.author.name,
+                        faceURL: dynamic.author.faceURL ?? "",
+                        areaName: live.areaName,
+                        badgeText: "直播中",
+                        link: live.link
+                    )
                 },
                 onAuthorTap: { selectedAuthorMID = $0 }
             )
@@ -101,7 +124,7 @@ struct UserSpaceView: View {
 
             if let coverURL = viewModel.coverURL {
                 CachedAsyncImage(url: coverURL) { phase in
-                    if case .success(let image) = phase {
+                    if case let .success(image) = phase {
                         image
                             .resizable()
                             .scaledToFill()
@@ -229,7 +252,7 @@ struct UserSpaceView: View {
             Group {
                 if let avatarURL = viewModel.avatarURL {
                     CachedAsyncImage(url: avatarURL) { phase in
-                        if case .success(let image) = phase {
+                        if case let .success(image) = phase {
                             image
                                 .resizable()
                                 .scaledToFill()
@@ -302,19 +325,51 @@ struct UserSpaceView: View {
     @ViewBuilder
     private var dynamicsTabContent: some View {
         if viewModel.dynamicIsLoading && viewModel.dynamicItems.isEmpty {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.systemBackground)).frame(height: 200).overlay { ProgressView("加载动态中…") }
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(.systemBackground))
+                .frame(height: 200)
+                .overlay { ProgressView("加载动态中…") }
         } else if let error = viewModel.dynamicErrorMessage, viewModel.dynamicItems.isEmpty {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.systemBackground)).frame(height: 200).overlay { Text(error).font(.subheadline).foregroundStyle(.secondary).padding() }
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(.systemBackground))
+                .frame(height: 200)
+                .overlay { Text(error).font(.subheadline).foregroundStyle(.secondary).padding() }
         } else if viewModel.dynamicItems.isEmpty {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(.systemBackground)).frame(height: 200).overlay { Text("还没有动态").font(.subheadline).foregroundStyle(.secondary) }
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(.systemBackground))
+                .frame(height: 200)
+                .overlay { Text("还没有动态").font(.subheadline).foregroundStyle(.secondary) }
         } else {
             LazyVStack(spacing: 12) {
                 ForEach(viewModel.dynamicItems) { item in
                     DynamicCardView(item: item, onVideoTap: { video in
                         guard let bvid = video.bvid, !bvid.isEmpty else { return }
-                        selectedVideo = VideoItem(bvid: bvid, cid: nil, cover: video.coverURL ?? "", title: video.title, playCount: VideoItem.formatCount(video.playCount), danmakuCount: VideoItem.formatCount(video.danmakuCount), uploader: item.author.name, duration: video.duration, progressSeconds: nil, publishTimeText: item.author.publishTime ?? "--", bottomRcmdReasonText: nil)
+                        selectedVideo = VideoItem(
+                            bvid: bvid,
+                            cid: nil,
+                            cover: video.coverURL ?? "",
+                            title: video.title,
+                            playCount: VideoItem.formatCount(video.playCount),
+                            danmakuCount: VideoItem.formatCount(video.danmakuCount),
+                            uploader: item.author.name,
+                            duration: video.duration,
+                            progressSeconds: nil,
+                            publishTimeText: item.author.publishTime ?? "--",
+                            bottomRcmdReasonText: nil
+                        )
                     }, onLiveTap: { live in
-                        selectedLiveRoom = LiveCardModel(roomId: live.roomID, uid: item.author.mid, title: live.title, coverURL: live.coverURL ?? "", onlineCount: live.onlineCount, anchorName: item.author.name, faceURL: item.author.faceURL ?? "", areaName: live.areaName, badgeText: "直播中", link: live.link)
+                        selectedLiveRoom = LiveCardModel(
+                            roomId: live.roomID,
+                            uid: item.author.mid,
+                            title: live.title,
+                            coverURL: live.coverURL ?? "",
+                            onlineCount: live.onlineCount,
+                            anchorName: item.author.name,
+                            faceURL: item.author.faceURL ?? "",
+                            areaName: live.areaName,
+                            badgeText: "直播中",
+                            link: live.link
+                        )
                     }, onAuthorTap: { authorMID in
                         selectedAuthorMID = authorMID
                     }, onCommentTap: { target in
@@ -326,7 +381,11 @@ struct UserSpaceView: View {
                     .onAppear { Task { await viewModel.loadMoreDynamicsIfNeeded(current: item) } }
                 }
                 if viewModel.dynamicIsLoading { ProgressView().padding(.vertical, 8) }
-                else if !viewModel.dynamicHasMore { Text("没有更多动态").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8) }
+                else if !viewModel
+                    .dynamicHasMore
+                {
+                    Text("没有更多动态").font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
+                }
             }
         }
     }

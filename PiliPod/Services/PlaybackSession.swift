@@ -61,7 +61,7 @@ final class PlaybackSession: NSObject {
             "Cookie": LoginSession.shared.cookieString,
             "User-Agent": "Mozilla/5.0 BiliIOS/1.0",
             "Referer": "https://www.bilibili.com/",
-            "Origin": "https://www.bilibili.com"
+            "Origin": "https://www.bilibili.com",
         ]
         settings = AudioVideoSettingsStore.load()
         isAmbientModeEnabled = settings.ambientModeEnabled
@@ -88,7 +88,8 @@ final class PlaybackSession: NSObject {
                 self.ambientPalette = palette
             }
         }
-        avPlayerSession.onListenVideoAudioEnergy = { [weak self] in self?.listenVideoAudioEnergy = $0 }
+        avPlayerSession
+            .onListenVideoAudioEnergy = { [weak self] in self?.listenVideoAudioEnergy = $0 }
         avPlayerSession.onListenVideoAudioEnvelopeDebug = { [weak self] _, frameTime, frameCount in
             self?.listenVideoAudioEnvelopeTime = frameTime
             self?.listenVideoAudioEnvelopeFrameCount = frameCount
@@ -98,7 +99,8 @@ final class PlaybackSession: NSObject {
             object: nil,
             queue: .main
         ) { [weak self] notification in
-            guard let self, let settings = notification.object as? AudioVideoSettings else { return }
+            guard let self,
+                  let settings = notification.object as? AudioVideoSettings else { return }
             self.isAmbientModeEnabled = settings.ambientModeEnabled
             self.ambientGradientDuration = settings.ambientGradientSpeed.duration
             self.listenVideoAudioEnergyEnabled = settings.listenVideoAudioEnergyEnabled
@@ -110,7 +112,8 @@ final class PlaybackSession: NSObject {
             }
             if !settings.ambientModeEnabled { self.ambientPalette = .fallback }
             self.avPlayerSession.applyPlaybackSettings(settings)
-            self.avPlayerSession.setAmbientModeActive(settings.ambientModeEnabled && self.isAmbientModeVisible)
+            self.avPlayerSession
+                .setAmbientModeActive(settings.ambientModeEnabled && self.isAmbientModeVisible)
         }
     }
 
@@ -130,20 +133,38 @@ final class PlaybackSession: NSObject {
         onRestore: @escaping () -> Void,
         onStopped: @escaping () -> Void
     ) {
-        avPlayerSession.startPictureInPicture(onStarted: onStarted, onRestore: onRestore, onStopped: onStopped)
+        avPlayerSession.startPictureInPicture(
+            onStarted: onStarted,
+            onRestore: onRestore,
+            onStopped: onStopped
+        )
     }
 
     func stopPictureInPicture() { avPlayerSession.stopPictureInPicture() }
-    func setListenVideoModeActive(_ active: Bool) { avPlayerSession.setListenVideoModeActive(active) }
+    func setListenVideoModeActive(_ active: Bool) {
+        avPlayerSession.setListenVideoModeActive(active)
+    }
+
     @MainActor
-    func play(stream: DashStream, initialSeekTime: TimeInterval? = nil, startup: PlaybackStartupDiagnostics? = nil) {
+    func play(
+        stream: DashStream,
+        initialSeekTime: TimeInterval? = nil,
+        startup: PlaybackStartupDiagnostics? = nil
+    ) {
         let diagnostics = startup ?? PlaybackStartupDiagnostics()
         startupDiagnostics = diagnostics
         avPlayerSession.play(stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics)
     }
+
     @MainActor
-    func play(videoURL: URL, startup: LiveStartupDiagnostics? = nil) { avPlayerSession.play(liveURL: videoURL, startup: startup) }
-    func liveStreamDiagnostics() -> LiveStreamDiagnostics? { avPlayerSession.liveStreamDiagnostics() }
+    func play(videoURL: URL, startup: LiveStartupDiagnostics? = nil) { avPlayerSession.play(
+        liveURL: videoURL,
+        startup: startup
+    ) }
+    func liveStreamDiagnostics() -> LiveStreamDiagnostics? { avPlayerSession
+        .liveStreamDiagnostics()
+    }
+
     func resume() { avPlayerSession.resume() }
     func pause() { avPlayerSession.pause() }
 
