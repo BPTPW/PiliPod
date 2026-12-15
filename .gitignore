@@ -18,6 +18,5 @@ build/*
 *.pbxuser
 xcuserdata
 
-.vscode
 .claude
 素材/

@@ -930,7 +930,6 @@ struct VideoDetailPage: View {
                 }
             }
         }
-        .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .toast(message: $toastMessage)
@@ -2127,7 +2126,6 @@ private struct VideoDetailGestureTestContent: View {
             }
         }
         .background(NavigationPopGestureEnabler())
-        .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
     }
 }

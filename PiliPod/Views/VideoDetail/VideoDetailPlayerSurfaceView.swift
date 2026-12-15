@@ -19,6 +19,8 @@ struct VideoDetailPlayerSurfaceView: View {
         case volumeAdjust
     }
 
+    private static let dragThreshold: CGFloat = 18
+
     let stream: DashStream
     let player: PlaybackSession
     let playerViewID: String
@@ -73,7 +75,8 @@ struct VideoDetailPlayerSurfaceView: View {
     @State private var hideControlsTask: Task<Void, Never>?
     @State private var isSpeedBoostActive = false
     @State private var speedBoostMultiplier: Double = 2.0
-    @State private var isSpeedBoostPressing = false
+    @GestureState private var isTrackingPlayerTouch = false
+    @State private var speedBoostTouch: SpatialEventCollection.Event?
     @State private var speedBoostTriggerTask: Task<Void, Never>?
     @State private var isHorizontalSeeking = false
     @State private var horizontalSeekBaseTime: TimeInterval = 0
@@ -164,33 +167,6 @@ struct VideoDetailPlayerSurfaceView: View {
             .frame(width: videoRenderSize.width, height: videoRenderSize.height, alignment: .center)
 
             gestureOverlay
-#if canImport(UIKit)
-            PlayerSpeedBoostTouchView(
-                onTouchDown: { y in
-                    let playerY = y + (playerHeight - gestureHitAreaHeight) / 2
-                    let isOverVisibleControls = controlsVisible && (
-                        playerY < max(72, safeAreaInsets.top + 56) ||
-                        playerY > playerHeight - max(112, safeAreaInsets.bottom + 96)
-                    )
-                    if !isOverVisibleControls && !(controlsVisible && isFullscreenDanmakuPanelVisible) {
-                        startSpeedBoostPress()
-                    }
-                },
-                onTouchMovePastThreshold: {
-                    guard !isSpeedBoostActive else { return }
-                    cancelSpeedBoostPress()
-                },
-                onTouchUp: {
-                    cancelSpeedBoostPress()
-                    endSpeedBoostIfNeeded()
-                    if dragInteractionMode == .speedBoost {
-                        dragInteractionMode = .none
-                    }
-                }
-            )
-            .frame(width: playerWidth, height: gestureHitAreaHeight)
-            .allowsHitTesting(false)
-#endif
             danmakuOverlay
             subtitleOverlay
             loadingOverlay
@@ -217,8 +193,7 @@ struct VideoDetailPlayerSurfaceView: View {
         .onDisappear {
             player.setAmbientModeVisible(false)
             hideControlsTask?.cancel()
-            cancelSpeedBoostPress()
-            endSpeedBoostIfNeeded()
+            finishSpeedBoostTouch()
             dragInteractionMode = .none
             stopDebugPanelRefresh()
         }
@@ -298,6 +273,11 @@ struct VideoDetailPlayerSurfaceView: View {
                         }
                 )
                 .simultaneousGesture(playerGesture)
+                .simultaneousGesture(speedBoostGesture)
+                .onChange(of: isTrackingPlayerTouch) { _, tracking in
+                    // A system transition can cancel the gesture without onEnded.
+                    if !tracking, speedBoostTouch != nil { finishSpeedBoostTouch() }
+                }
         }
         .frame(maxWidth: .infinity)
         .frame(height: gestureHitAreaHeight)
@@ -514,7 +494,7 @@ struct VideoDetailPlayerSurfaceView: View {
     }
 
     private var playerGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: Self.dragThreshold)
             .onChanged { value in
                 let startX = value.startLocation.x + playerGestureLeadingInset
 
@@ -553,7 +533,7 @@ struct VideoDetailPlayerSurfaceView: View {
                 let dy = value.translation.height
                 let shouldStartHorizontalSeek =
                     !isHorizontalSeeking &&
-                    abs(dx) > 18 &&
+                    abs(dx) > Self.dragThreshold &&
                     abs(dx) > abs(dy)
 
                 if shouldStartHorizontalSeek {
@@ -577,7 +557,7 @@ struct VideoDetailPlayerSurfaceView: View {
                     !isHorizontalSeeking &&
                     !isBrightnessAdjusting &&
                     startX <= containerSize.width * 0.5 &&
-                    abs(dy) > 18 &&
+                    abs(dy) > Self.dragThreshold &&
                     abs(dy) > abs(dx)
 
                 if shouldStartBrightnessAdjust {
@@ -603,7 +583,7 @@ struct VideoDetailPlayerSurfaceView: View {
                     !isBrightnessAdjusting &&
                     !isVolumeAdjusting &&
                     startX > containerSize.width * 0.5 &&
-                    abs(dy) > 18 &&
+                    abs(dy) > Self.dragThreshold &&
                     abs(dy) > abs(dx)
 
                 if shouldStartVolumeAdjust {
@@ -742,26 +722,67 @@ struct VideoDetailPlayerSurfaceView: View {
         }
     }
 
-    private func startSpeedBoostPress() {
-        guard !isSpeedBoostPressing else { return }
-        isSpeedBoostPressing = true
+    // Observe only touches that hit the same SwiftUI surface as taps and drags.
+    // Use the first event's timestamp so edge gesture arbitration cannot add
+    // another full hold interval once the event reaches the player.
+    private var speedBoostGesture: some Gesture {
+        SpatialEventGesture()
+            .updating($isTrackingPlayerTouch) { _, tracking, _ in tracking = true }
+            .onChanged { events in
+                if let start = speedBoostTouch {
+                    guard let event = events[start.id], event.phase == .active else {
+                        finishSpeedBoostTouch()
+                        return
+                    }
+                    let dx = event.location.x - start.location.x
+                    let dy = event.location.y - start.location.y
+                    if !isSpeedBoostActive, max(abs(dx), abs(dy)) > Self.dragThreshold {
+                        cancelSpeedBoostPress()
+                    }
+                    return
+                }
+
+                guard let event = events.first(where: { $0.phase == .active }) else { return }
+                // Remember excluded or moved touches until lift so they cannot
+                // start a fresh timer when controls hide or the finger stops.
+                speedBoostTouch = event
+                let playerY = event.location.y + (playerHeight - gestureHitAreaHeight) / 2
+                if controlsVisible && (isFullscreenDanmakuPanelVisible ||
+                    playerY < max(72, safeAreaInsets.top + 56) ||
+                    playerY > playerHeight - max(112, safeAreaInsets.bottom + 96)) {
+                    return
+                }
+                startSpeedBoostPress(at: event.timestamp)
+            }
+            .onEnded { _ in finishSpeedBoostTouch() }
+    }
+
+    private func startSpeedBoostPress(at timestamp: TimeInterval) {
         speedBoostTriggerTask?.cancel()
         speedBoostTriggerTask = Task { @MainActor in
+            let elapsed = max(0, ProcessInfo.processInfo.systemUptime - timestamp)
             do {
-                try await Task.sleep(nanoseconds: 200_000_000)
+                try await Task.sleep(for: .seconds(max(0, 0.2 - elapsed)))
             } catch {
                 return
             }
-            if isSpeedBoostPressing {
-                beginSpeedBoostIfNeeded()
-            }
+            guard !Task.isCancelled, speedBoostTouch != nil else { return }
+            beginSpeedBoostIfNeeded()
         }
     }
 
     private func cancelSpeedBoostPress() {
-        isSpeedBoostPressing = false
         speedBoostTriggerTask?.cancel()
         speedBoostTriggerTask = nil
+    }
+
+    private func finishSpeedBoostTouch() {
+        speedBoostTouch = nil
+        cancelSpeedBoostPress()
+        endSpeedBoostIfNeeded()
+        if dragInteractionMode == .speedBoost {
+            dragInteractionMode = .none
+        }
     }
 
     private func beginSpeedBoostIfNeeded() {
@@ -911,95 +932,3 @@ struct VideoDetailPlayerSurfaceView: View {
         .transition(.opacity)
     }
 }
-
-#if canImport(UIKit)
-private struct PlayerSpeedBoostTouchView: UIViewRepresentable {
-    let onTouchDown: (CGFloat) -> Void
-    let onTouchMovePastThreshold: () -> Void
-    let onTouchUp: () -> Void
-
-    func makeUIView(context: Context) -> PlayerSpeedBoostTouchHostView {
-        PlayerSpeedBoostTouchHostView()
-    }
-
-    func updateUIView(_ uiView: PlayerSpeedBoostTouchHostView, context: Context) {
-        uiView.onTouchDown = onTouchDown
-        uiView.onTouchMovePastThreshold = onTouchMovePastThreshold
-        uiView.onTouchUp = onTouchUp
-    }
-}
-
-private final class PlayerSpeedBoostTouchHostView: UIView {
-    var onTouchDown: ((CGFloat) -> Void)?
-    var onTouchMovePastThreshold: (() -> Void)?
-    var onTouchUp: (() -> Void)?
-    private let touchRecognizer = PlayerSpeedBoostTouchRecognizer()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isUserInteractionEnabled = false
-        touchRecognizer.host = self
-        touchRecognizer.cancelsTouchesInView = false
-        touchRecognizer.delaysTouchesBegan = false
-        touchRecognizer.delaysTouchesEnded = false
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        touchRecognizer.view?.removeGestureRecognizer(touchRecognizer)
-        // The window receives edge touches before SwiftUI's drag gesture begins.
-        window?.addGestureRecognizer(touchRecognizer)
-    }
-
-    deinit {
-        touchRecognizer.view?.removeGestureRecognizer(touchRecognizer)
-    }
-}
-
-private final class PlayerSpeedBoostTouchRecognizer: UIGestureRecognizer {
-    weak var host: PlayerSpeedBoostTouchHostView?
-    private weak var activeTouch: UITouch?
-    private var startLocation: CGPoint?
-    private var movedPastThreshold = false
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesBegan(touches, with: event)
-        guard activeTouch == nil, let host, let touch = touches.first else { return }
-        let location = touch.location(in: host)
-        guard host.bounds.contains(location) else { return }
-        activeTouch = touch
-        startLocation = location
-        movedPastThreshold = false
-        host.onTouchDown?(location.y)
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesMoved(touches, with: event)
-        guard !movedPastThreshold, let touch = activeTouch,
-              touches.contains(touch), let startLocation, let host
-        else { return }
-        let location = touch.location(in: host)
-        guard max(abs(location.x - startLocation.x), abs(location.y - startLocation.y)) > 18 else { return }
-        movedPastThreshold = true
-        host.onTouchMovePastThreshold?()
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesEnded(touches, with: event)
-        guard let touch = activeTouch, touches.contains(touch) else { return }
-        host?.onTouchUp?()
-        activeTouch = nil
-        startLocation = nil
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesCancelled(touches, with: event)
-        guard let touch = activeTouch, touches.contains(touch) else { return }
-        host?.onTouchUp?()
-        activeTouch = nil
-        startLocation = nil
-    }
-}
-#endif
