@@ -177,7 +177,7 @@ final class UserSpaceViewModel: ObservableObject {
 
     var ipLocationText: String {
         let raw = data?.card?.spaceTag?.first(where: { $0.type == "location" })?.title ?? ""
-        return normalizeIPLocation(raw)
+        return IPLocation.displayName(raw)
     }
 
     var fansText: String { formatCount(data?.card?.fans) }
@@ -248,20 +248,6 @@ final class UserSpaceViewModel: ObservableObject {
                 .notation(.compactName)
                 .precision(.fractionLength(0 ... 1))
         )
-    }
-
-    private func normalizeIPLocation(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "未知" }
-
-        let prefixes = ["IP属地：", "IP属地:", "ip属地：", "ip属地:"]
-        for prefix in prefixes where trimmed.hasPrefix(prefix) {
-            let value = String(trimmed.dropFirst(prefix.count))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return value.isEmpty ? "未知" : value
-        }
-
-        return trimmed
     }
 }
 

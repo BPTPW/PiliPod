@@ -101,7 +101,10 @@ class BiliAPI {
         request.httpMethod = method
 
         // 伪造符合 iOS 移动端行为的公共 Header
-        request.setValue("bili-universal/103300 (iPhone; iOS 18.2; Scale/3.00)", forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            "bili-universal/103300 (iPhone; iOS 18.2; Scale/3.00)",
+            forHTTPHeaderField: "User-Agent"
+        )
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
 
         // 移动端请求作为稳妥保障，一并带上 Cookie
@@ -151,7 +154,7 @@ class BiliAPI {
             URLQueryItem(name: "sort_rule", value: "2"),
             URLQueryItem(name: "size", value: "50"),
             URLQueryItem(name: "build", value: "0"),
-            URLQueryItem(name: "mobi_app", value: "web")
+            URLQueryItem(name: "mobi_app", value: "web"),
         ]
         guard let url = components?.url else { throw APIError.invalidURL }
 
@@ -203,10 +206,10 @@ class BiliAPI {
         var queryItems = [
             URLQueryItem(name: "talker_id", value: String(talkerID)),
             URLQueryItem(name: "session_type", value: String(sessionType)),
-            URLQueryItem(name: "size", value: String(min(max(size, 1), 2_000))),
+            URLQueryItem(name: "size", value: String(min(max(size, 1), 2000))),
             URLQueryItem(name: "sender_device_id", value: "1"),
             URLQueryItem(name: "build", value: "0"),
-            URLQueryItem(name: "mobi_app", value: "web")
+            URLQueryItem(name: "mobi_app", value: "web"),
         ]
         if beginSeqno > 0 {
             queryItems.append(URLQueryItem(name: "begin_seqno", value: String(beginSeqno)))
@@ -237,14 +240,16 @@ class BiliAPI {
         return decoded.data?.messages.map(\.protobufMessage) ?? []
     }
 
-    private func fetchPrivateMessageUserCards(mids: [UInt64]) async throws -> [PrivateMessageUserCard] {
+    private func fetchPrivateMessageUserCards(mids: [UInt64]) async throws
+        -> [PrivateMessageUserCard]
+    {
         guard !mids.isEmpty else { return [] }
 
         var components = URLComponents(string: "https://api.vc.bilibili.com/account/v1/user/cards")
         components?.queryItems = [
             URLQueryItem(name: "uids", value: mids.map(String.init).joined(separator: ",")),
             URLQueryItem(name: "build", value: "0"),
-            URLQueryItem(name: "mobi_app", value: "web")
+            URLQueryItem(name: "mobi_app", value: "web"),
         ]
         guard let url = components?.url else { throw APIError.invalidURL }
 
@@ -280,7 +285,16 @@ class BiliAPI {
             path: "/bilibili.main.community.reply.v1.Reply/MainList",
             body: reqMessage.serializedData()
         )
-        return try Bilibili_Main_Community_Reply_V1_MainListReply(serializedBytes: payload)
+        var response = try Bilibili_Main_Community_Reply_V1_MainListReply(serializedBytes: payload)
+        if response.replies.allSatisfy({ $0.replyControl.location.isEmpty }),
+           !response.replies.isEmpty,
+           let locations = await fetchCommentLocations(
+               oid: aid, type: type, next: next, mode: mode
+           )
+        {
+            applyCommentLocations(locations, to: &response.replies)
+        }
+        return response
     }
 
     func fetchVideoCommentMainList(
@@ -313,7 +327,22 @@ class BiliAPI {
             path: "/bilibili.main.community.reply.v1.Reply/DetailList",
             body: reqMessage.serializedData()
         )
-        return try Bilibili_Main_Community_Reply_V1_DetailListReply(serializedBytes: payload)
+        var response =
+            try Bilibili_Main_Community_Reply_V1_DetailListReply(serializedBytes: payload)
+        if response.hasRoot, response.root.replies.allSatisfy({ $0.replyControl.location.isEmpty }),
+           !response.root.replies.isEmpty || response.root.replyControl.location.isEmpty,
+           let locations = await fetchCommentLocations(
+               oid: aid, type: type, next: next, mode: mode, root: rootRpid
+           )
+        {
+            if response.root.replyControl.location.isEmpty,
+               let location = locations[response.root.id]
+            {
+                response.root.replyControl.location = location
+            }
+            applyCommentLocations(locations, to: &response.root.replies)
+        }
+        return response
     }
 
     func fetchVideoCommentDetailList(
@@ -323,7 +352,69 @@ class BiliAPI {
         next: Int64 = 0,
         mode: Bilibili_Main_Community_Reply_V1_Mode = .mainListHot
     ) async throws -> Bilibili_Main_Community_Reply_V1_DetailListReply {
-        try await fetchVideoCommentDetailList(aid: oid, rootRpid: rootRpid, next: next, mode: mode, type: type)
+        try await fetchVideoCommentDetailList(
+            aid: oid,
+            rootRpid: rootRpid,
+            next: next,
+            mode: mode,
+            type: type
+        )
+    }
+
+    private func applyCommentLocations(
+        _ locations: [Int64: String],
+        to replies: inout [Bilibili_Main_Community_Reply_V1_ReplyInfo]
+    ) {
+        for index in replies.indices {
+            if let location = locations[replies[index].id] {
+                replies[index].replyControl.location = location
+            }
+        }
+    }
+
+    // 导入的 Cookie 可能仍然有效，但 gRPC 使用的 accessKey 可能缺失或已过期。
+    // 两个接口的排序可能不同，只按评论 ID 补充属地。
+    private func fetchCommentLocations(
+        oid: Int64,
+        type: Int,
+        next: Int64,
+        mode: Bilibili_Main_Community_Reply_V1_Mode,
+        root: Int64? = nil
+    ) async -> [Int64: String]? {
+        guard let session = LoginSession.shared.cookies, !session.SESSDATA.isEmpty,
+              !Task.isCancelled else { return nil }
+
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.bilibili.com"
+        components.path = root == nil ? "/x/v2/reply/main" : "/x/v2/reply/reply"
+        var items = [
+            URLQueryItem(name: "oid", value: String(oid)),
+            URLQueryItem(name: "type", value: String(type)),
+        ]
+        if let root {
+            items.append(URLQueryItem(name: "root", value: String(root)))
+            items.append(URLQueryItem(name: "pn", value: String(max(1, next))))
+            items.append(URLQueryItem(name: "ps", value: "20"))
+        } else {
+            items.append(URLQueryItem(name: "mode", value: String(mode.rawValue)))
+            items.append(URLQueryItem(name: "next", value: String(next)))
+        }
+        components.queryItems = items
+        guard let url = components.url else { return nil }
+        var request = makeRequest(url: url)
+        request.timeoutInterval = 3
+        request.setValue("https://www.bilibili.com/", forHTTPHeaderField: "Referer")
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let page = try? JSONDecoder().decode(
+                  SimpleAPIResponse<CommentLocationPage>.self,
+                  from: data
+              ),
+              page.code == 0 else { return nil }
+        return page.data?.locations
     }
 
     private func sendGrpcUnary(path: String, body: Data) async throws -> Data {
@@ -378,14 +469,14 @@ class BiliAPI {
         var idx = 0
         while idx + 5 <= data.count {
             let flag = data[idx]
-            let lenData = data[(idx + 1)..<(idx + 5)]
+            let lenData = data[(idx + 1) ..< (idx + 5)]
             let payloadLength = lenData.reduce(UInt32(0)) { acc, byte in
                 (acc << 8) | UInt32(byte)
             }
             idx += 5
             let end = idx + Int(payloadLength)
             guard end <= data.count else { break }
-            let payload = data[idx..<end]
+            let payload = data[idx ..< end]
             idx = end
 
             if flag & 0x80 == 0 {
@@ -413,7 +504,9 @@ class BiliAPI {
         for line in trailerText.split(separator: "\r\n", omittingEmptySubsequences: true) {
             let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: true)
             guard parts.count == 2 else { continue }
-            if parts[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key.lowercased() {
+            if parts[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+                .lowercased()
+            {
                 return parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
@@ -443,7 +536,7 @@ class BiliAPI {
         )
     }
 
-    private func fetchMessageFeed<T: Codable>(urlString: String, type: T.Type) async throws -> T {
+    private func fetchMessageFeed<T: Codable>(urlString: String, type _: T.Type) async throws -> T {
         guard let url = URL(string: urlString) else { throw APIError.invalidURL }
         let (data, response) = try await URLSession.shared.data(for: makeRequest(url: url))
         guard let httpResponse = response as? HTTPURLResponse,
@@ -463,16 +556,17 @@ class BiliAPI {
     }
 
     func fetchUnreadMessageCounts() async throws -> MessageUnreadCounts {
-        guard let messageFeedURL = URL(string: "https://api.vc.bilibili.com/x/im/web/msgfeed/unread"),
-              var privateMessageComponents = URLComponents(
-                  string: "https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread"
-              )
+        guard let messageFeedURL =
+            URL(string: "https://api.vc.bilibili.com/x/im/web/msgfeed/unread"),
+            var privateMessageComponents = URLComponents(
+                string: "https://api.vc.bilibili.com/session_svr/v1/session_svr/single_unread"
+            )
         else {
             throw APIError.invalidURL
         }
 
         privateMessageComponents.queryItems = [
-            URLQueryItem(name: "show_dustbin", value: "1")
+            URLQueryItem(name: "show_dustbin", value: "1"),
         ]
         guard let privateMessageURL = privateMessageComponents.url else {
             throw APIError.invalidURL
@@ -551,7 +645,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "fresh_idx", value: String(freshIdx)),
             URLQueryItem(name: "fresh_type", value: String(freshType)),
-            URLQueryItem(name: "brush", value: String(brush))
+            URLQueryItem(name: "brush", value: String(brush)),
         ]
 
         guard let url = components?.url else {
@@ -582,7 +676,7 @@ class BiliAPI {
         )
         components?.queryItems = [
             URLQueryItem(name: "pn", value: String(page)),
-            URLQueryItem(name: "ps", value: String(pageSize))
+            URLQueryItem(name: "ps", value: String(pageSize)),
         ]
 
         guard let url = components?.url else {
@@ -630,10 +724,14 @@ class BiliAPI {
             "relation_page": "1",
             "s_locale": "zh_CN",
             "scale": "2",
-            "statistics": #"{"appId":1,"platform":3,"version":"8.43.0","abtest":""}"#
+            "statistics": #"{"appId":1,"platform":3,"version":"8.43.0","abtest":""}"#,
         ]
 
-        guard let request = makeAppRequest(baseURLString: urlString, method: "GET", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "GET",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -669,7 +767,10 @@ class BiliAPI {
             case "area_entrance_v3":
                 let tabs = (card.cardData.areaEntrance?.list ?? []).map { tab in
                     LiveAreaTab(
-                        id: LiveAreaTab.makeID(areaID: tab.areaV2ID, parentAreaID: tab.areaV2ParentID),
+                        id: LiveAreaTab.makeID(
+                            areaID: tab.areaV2ID,
+                            parentAreaID: tab.areaV2ParentID
+                        ),
                         title: tab.title,
                         areaID: tab.areaV2ID,
                         parentAreaID: tab.areaV2ParentID
@@ -694,7 +795,7 @@ class BiliAPI {
             rooms: rooms
         )
     }
-    
+
     // MARK: - 获取直播分区
 
     func fetchLiveAreaFeed(areaID: Int, parentAreaID: Int) async throws -> [LiveCardModel] {
@@ -723,10 +824,14 @@ class BiliAPI {
             "scale": "2",
             "statistics": #"{"appId":1,"platform":3,"version":"8.43.0","abtest":""}"#,
             "tag_version": "1",
-            "version": "8.43.0"
+            "version": "8.43.0",
         ]
 
-        guard let request = makeAppRequest(baseURLString: urlString, method: "GET", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "GET",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -744,10 +849,14 @@ class BiliAPI {
 
         return (decoded.data?.list ?? []).map(mapLiveAreaRoom)
     }
-    
+
     // MARK: - 获取直播数据
 
-    func fetchLivePlaybackInfo(roomID: String, qn: Int = 10000, startup: LiveStartupDiagnostics? = nil) async throws -> LivePlaybackInfo {
+    func fetchLivePlaybackInfo(
+        roomID: String,
+        qn: Int = 10000,
+        startup: LiveStartupDiagnostics? = nil
+    ) async throws -> LivePlaybackInfo {
         var components = URLComponents(
             string: "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo"
         )
@@ -760,7 +869,7 @@ class BiliAPI {
             URLQueryItem(name: "platform", value: "web"),
             URLQueryItem(name: "ptype", value: "8"),
             URLQueryItem(name: "dolby", value: "5"),
-            URLQueryItem(name: "panorama", value: "1")
+            URLQueryItem(name: "panorama", value: "1"),
         ]
 
         guard let url = components?.url else {
@@ -825,7 +934,9 @@ class BiliAPI {
         )
     }
 
-    private func liveAVCCodec(from playurl: LiveRoomPlayurl) -> (format: String, codec: LiveRoomCodec)? {
+    private func liveAVCCodec(from playurl: LiveRoomPlayurl)
+        -> (format: String, codec: LiveRoomCodec)?
+    {
         for formatName in ["fmp4", "ts"] {
             for stream in playurl.stream where stream.protocolName == "http_hls" {
                 for format in stream.format where format.formatName == formatName {
@@ -861,7 +972,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "id", value: String(roomID)),
             URLQueryItem(name: "type", value: "0"),
-            URLQueryItem(name: "web_location", value: "444.8")
+            URLQueryItem(name: "web_location", value: "444.8"),
         ]
 
         guard let url = components?.url else {
@@ -896,7 +1007,7 @@ class BiliAPI {
             string: "https://api.live.bilibili.com/xlive/web-room/v1/dM/gethistory"
         )
         components?.queryItems = [
-            URLQueryItem(name: "roomid", value: String(roomID))
+            URLQueryItem(name: "roomid", value: String(roomID)),
         ]
 
         guard let url = components?.url else {
@@ -933,7 +1044,10 @@ class BiliAPI {
                     emoticons: item.emots?.compactMap { key, value in
                         let placeholder = value.emoji ?? value.descript ?? key
                         guard !placeholder.isEmpty else { return nil }
-                        let urlString = value.url?.replacingOccurrences(of: "http://", with: "https://")
+                        let urlString = value.url?.replacingOccurrences(
+                            of: "http://",
+                            with: "https://"
+                        )
                         return LiveDanmakuEmoticon(
                             placeholder: placeholder,
                             url: urlString.flatMap(URL.init(string:)),
@@ -962,7 +1076,7 @@ class BiliAPI {
             string: "https://api.live.bilibili.com/xlive/web-room/v1/index/getH5InfoByRoom"
         )
         components?.queryItems = [
-            URLQueryItem(name: "room_id", value: roomID)
+            URLQueryItem(name: "room_id", value: roomID),
         ]
 
         guard let url = components?.url else {
@@ -987,9 +1101,13 @@ class BiliAPI {
 
         let areaParts = [payload.roomInfo.parentAreaName, payload.roomInfo.areaName]
             .filter { !$0.isEmpty }
-        let areaName = Array(NSOrderedSet(array: areaParts)).compactMap { $0 as? String }.joined(separator: " · ")
-        let backgroundURL = payload.roomInfo.appBackground.isEmpty ? nil : payload.roomInfo.appBackground
-        let onlineText = payload.watchedShow?.textLarge ?? "\(VideoItem.formatCount(payload.roomInfo.online))人气"
+        let areaName = Array(NSOrderedSet(array: areaParts))
+            .compactMap { $0 as? String }
+            .joined(separator: " · ")
+        let backgroundURL = payload.roomInfo.appBackground.isEmpty ? nil : payload.roomInfo
+            .appBackground
+        let onlineText = payload.watchedShow?
+            .textLarge ?? "\(VideoItem.formatCount(payload.roomInfo.online))人气"
 
         return LiveRoomInfo(
             roomID: String(payload.roomInfo.roomID),
@@ -999,7 +1117,10 @@ class BiliAPI {
             backgroundURL: backgroundURL?.replacingOccurrences(of: "http://", with: "https://"),
             onlineCount: onlineText,
             anchorName: payload.anchorInfo.baseInfo.uname,
-            faceURL: payload.anchorInfo.baseInfo.face.replacingOccurrences(of: "http://", with: "https://"),
+            faceURL: payload.anchorInfo.baseInfo.face.replacingOccurrences(
+                of: "http://",
+                with: "https://"
+            ),
             areaName: areaName,
             liveStartTime: payload.roomInfo.liveStartTime
         )
@@ -1012,7 +1133,7 @@ class BiliAPI {
             string: "https://api.bilibili.com/x/web-interface/archive/related"
         )
         components?.queryItems = [
-            URLQueryItem(name: "bvid", value: bvid)
+            URLQueryItem(name: "bvid", value: bvid),
         ]
 
         guard let url = components?.url else {
@@ -1047,22 +1168,35 @@ class BiliAPI {
             "flush": String(flush),
             "pull": flush == 1 ? "true" : "false",
             "device": "phone",
-            "login_event": "1"
+            "login_event": "1",
         ]
 
         // 使用新封装的加签构造器创建请求
-        guard var request = makeAppRequest(baseURLString: appRcmdHost, method: "GET", parameters: businessParams) else {
+        guard var request = makeAppRequest(
+            baseURLString: appRcmdHost,
+            method: "GET",
+            parameters: businessParams
+        ) else {
             throw APIError.invalidURL
         }
 
         // 添加请求 headers
         request.setValue(BiliDeviceConfig.shared.buvid, forHTTPHeaderField: "buvid")
-        request.setValue("1111111111111111111111111111111111111111111111111111111111111111", forHTTPHeaderField: "fp_local")
-        request.setValue("1111111111111111111111111111111111111111111111111111111111111111", forHTTPHeaderField: "fp_remote")
+        request.setValue(
+            "1111111111111111111111111111111111111111111111111111111111111111",
+            forHTTPHeaderField: "fp_local"
+        )
+        request.setValue(
+            "1111111111111111111111111111111111111111111111111111111111111111",
+            forHTTPHeaderField: "fp_remote"
+        )
         request.setValue("11111111", forHTTPHeaderField: "session_id")
         request.setValue("prod", forHTTPHeaderField: "env")
         request.setValue("android_hd", forHTTPHeaderField: "app-key")
-        request.setValue("11111111111111111111111111111111:1111111111111111:0:0", forHTTPHeaderField: "x-bili-trace-id")
+        request.setValue(
+            "11111111111111111111111111111111:1111111111111111:0:0",
+            forHTTPHeaderField: "x-bili-trace-id"
+        )
         request.setValue("", forHTTPHeaderField: "x-bili-aurora-eid")
         request.setValue("", forHTTPHeaderField: "x-bili-aurora-zone")
         request.setValue("cronet", forHTTPHeaderField: "bili-http-engine")
@@ -1080,7 +1214,9 @@ class BiliAPI {
 
     // MARK: - 获取并解析App版推荐Feed
 
-    func fetchAppRecommendFeed(idx: Int, flush: Int) async throws -> (cards: [FeedCardItem], nextIdx: Int) {
+    func fetchAppRecommendFeed(idx: Int,
+                               flush: Int) async throws -> (cards: [FeedCardItem], nextIdx: Int)
+    {
         let data = try await fetchAppRecommendVideos(idx: idx, flush: flush)
         let parsed = try parseAppRecommendFeed(from: data)
         return parsed
@@ -1096,7 +1232,11 @@ class BiliAPI {
             params["from_view_aid"] = String(fromViewAid)
         }
 
-        guard let request = makeAppRequest(baseURLString: urlString, method: "GET", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "GET",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -1121,40 +1261,64 @@ class BiliAPI {
 
     // MARK: - 获取个人空间动态（Web）
 
-    func fetchUserSpaceDynamics(mid: Int, offset: String? = nil) async throws -> UserSpaceDynamicPageResult {
-        var components = URLComponents(string: "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space")
+    func fetchUserSpaceDynamics(mid: Int,
+                                offset: String? = nil) async throws -> UserSpaceDynamicPageResult
+    {
+        var components =
+            URLComponents(string: "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space")
         var queryItems = [
             URLQueryItem(name: "host_mid", value: String(mid)),
             URLQueryItem(name: "platform", value: "web"),
             URLQueryItem(name: "web_location", value: "333.1387"),
-            URLQueryItem(name: "features", value: "itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote,forwardListHidden,decorationCard,commentsNewVersion,onlyfansAssetsV2,ugcDelete,onlyfansQaCard")
+            URLQueryItem(
+                name: "features",
+                value: "itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote,forwardListHidden,decorationCard,commentsNewVersion,onlyfansAssetsV2,ugcDelete,onlyfansQaCard"
+            ),
         ]
-        if let offset, !offset.isEmpty { queryItems.append(URLQueryItem(name: "offset", value: offset)) }
+        if let offset, !offset.isEmpty { queryItems.append(URLQueryItem(
+            name: "offset",
+            value: offset
+        )) }
         components?.queryItems = queryItems
         guard let url = components?.url else { throw APIError.invalidURL }
         let signedURL = try await BiliWbiSigner.shared.sign(url: url)
         var request = makeRequest(url: signedURL)
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+            forHTTPHeaderField: "User-Agent"
+        )
         request.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
         request.setValue("web", forHTTPHeaderField: "Origin")
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else { throw APIError.requestFailed }
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200 ... 299).contains(httpResponse.statusCode) else { throw APIError.requestFailed }
         let decoded = try JSONDecoder().decode(UserSpaceDynamicPage.self, from: data)
-        guard decoded.code == 0 else { throw APIError.businessError(code: decoded.code, message: decoded.message) }
+        guard decoded.code == 0 else { throw APIError.businessError(
+            code: decoded.code,
+            message: decoded.message
+        ) }
         guard let payload = decoded.data else { throw APIError.requestFailed }
         let items = (payload.items ?? []).compactMap { UserSpaceDynamicItem.make(from: $0) }
-        return UserSpaceDynamicPageResult(items: items, hasMore: payload.hasMore ?? false, nextOffset: payload.offset)
+        return UserSpaceDynamicPageResult(
+            items: items,
+            hasMore: payload.hasMore ?? false,
+            nextOffset: payload.offset
+        )
     }
 
     // MARK: - 获取全部动态（Web）
 
     func fetchAllDynamics(offset: String? = nil) async throws -> UserSpaceDynamicPageResult {
-        var components = URLComponents(string: "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all")
+        var components =
+            URLComponents(string: "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all")
         var queryItems = [
             URLQueryItem(name: "platform", value: "web"),
             URLQueryItem(name: "web_location", value: "333.1387"),
-            URLQueryItem(name: "features", value: "itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote,forwardListHidden,decorationCard,commentsNewVersion,onlyfansAssetsV2,ugcDelete,onlyfansQaCard")
+            URLQueryItem(
+                name: "features",
+                value: "itemOpusStyle,listOnlyfans,opusBigCover,onlyfansVote,forwardListHidden,decorationCard,commentsNewVersion,onlyfansAssetsV2,ugcDelete,onlyfansQaCard"
+            ),
         ]
         if let offset, !offset.isEmpty {
             queryItems.append(URLQueryItem(name: "offset", value: offset))
@@ -1164,12 +1328,17 @@ class BiliAPI {
         guard let url = components?.url else { throw APIError.invalidURL }
         let signedURL = try await BiliWbiSigner.shared.sign(url: url)
         var request = makeRequest(url: signedURL)
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
+            forHTTPHeaderField: "User-Agent"
+        )
         request.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
         request.setValue("web", forHTTPHeaderField: "Origin")
 
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200 ... 299).contains(httpResponse.statusCode)
+        else {
             throw APIError.requestFailed
         }
 
@@ -1179,7 +1348,11 @@ class BiliAPI {
         }
         guard let payload = decoded.data else { throw APIError.requestFailed }
         let items = (payload.items ?? []).compactMap { UserSpaceDynamicItem.make(from: $0) }
-        return UserSpaceDynamicPageResult(items: items, hasMore: payload.hasMore ?? false, nextOffset: payload.offset)
+        return UserSpaceDynamicPageResult(
+            items: items,
+            hasMore: payload.hasMore ?? false,
+            nextOffset: payload.offset
+        )
     }
 
     // MARK: - 获取个人空间投稿
@@ -1200,7 +1373,11 @@ class BiliAPI {
             params["aid"] = String(aid)
         }
 
-        guard let request = makeAppRequest(baseURLString: urlString, method: "GET", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "GET",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -1232,10 +1409,11 @@ class BiliAPI {
         type: String = "archive",
         ps: Int = 20
     ) async throws -> HistoryData {
-        var components = URLComponents(string: "https://api.bilibili.com/x/web-interface/history/cursor")
+        var components =
+            URLComponents(string: "https://api.bilibili.com/x/web-interface/history/cursor")
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "type", value: type),
-            URLQueryItem(name: "ps", value: String(ps))
+            URLQueryItem(name: "ps", value: String(ps)),
         ]
 
         if let max {
@@ -1286,7 +1464,7 @@ class BiliAPI {
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "vmid", value: String(vmid)),
             URLQueryItem(name: "pn", value: String(pn)),
-            URLQueryItem(name: "ps", value: String(ps))
+            URLQueryItem(name: "ps", value: String(ps)),
         ]
 
         if let orderType, !orderType.isEmpty {
@@ -1327,12 +1505,13 @@ class BiliAPI {
         pn: Int = 1,
         ps: Int = 50
     ) async throws -> FollowingData {
-        var components = URLComponents(string: "https://api.bilibili.com/x/relation/followings/search")
+        var components =
+            URLComponents(string: "https://api.bilibili.com/x/relation/followings/search")
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "vmid", value: String(vmid)),
             URLQueryItem(name: "name", value: keyword),
             URLQueryItem(name: "pn", value: String(pn)),
-            URLQueryItem(name: "ps", value: String(ps))
+            URLQueryItem(name: "ps", value: String(ps)),
         ]
 
         components?.queryItems = queryItems
@@ -1364,7 +1543,8 @@ class BiliAPI {
     // MARK: - 获取默认搜索内容
 
     func fetchSearchDefault() async throws -> SearchDefaultItem {
-        guard let url = URL(string: "https://api.bilibili.com/x/web-interface/wbi/search/default") else {
+        guard let url = URL(string: "https://api.bilibili.com/x/web-interface/wbi/search/default")
+        else {
             throw APIError.invalidURL
         }
 
@@ -1396,9 +1576,10 @@ class BiliAPI {
     // MARK: - 获取搜索热榜
 
     func fetchSearchTrending(limit: Int = 10) async throws -> [SearchTrendingItem] {
-        var components = URLComponents(string: "https://api.bilibili.com/x/v2/search/trending/ranking")
+        var components =
+            URLComponents(string: "https://api.bilibili.com/x/v2/search/trending/ranking")
         components?.queryItems = [
-            URLQueryItem(name: "limit", value: String(limit))
+            URLQueryItem(name: "limit", value: String(limit)),
         ]
 
         guard let url = components?.url else {
@@ -1435,10 +1616,14 @@ class BiliAPI {
             "c_locale": "zh_CN",
             "mobi_app": "android",
             "platform": "android",
-            "s_locale": "zh_CN"
+            "s_locale": "zh_CN",
         ]
 
-        guard let request = makeAppRequest(baseURLString: urlString, method: "GET", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "GET",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -1465,7 +1650,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "term", value: term),
             URLQueryItem(name: "main_ver", value: "v1"),
-            URLQueryItem(name: "highlight", value: term)
+            URLQueryItem(name: "highlight", value: term),
         ]
 
         guard let url = components?.url else {
@@ -1502,7 +1687,7 @@ class BiliAPI {
             string: "https://api.bilibili.com/x/web-interface/wbi/search/all/v2"
         )
         components?.queryItems = [
-            URLQueryItem(name: "keyword", value: keyword)
+            URLQueryItem(name: "keyword", value: keyword),
         ]
 
         guard let url = components?.url else {
@@ -1535,14 +1720,16 @@ class BiliAPI {
 
     // MARK: - 分类搜索
 
-    func fetchTypedVideoSearch(keyword: String, page: Int = 1) async throws -> SearchTypedVideoData {
+    func fetchTypedVideoSearch(keyword: String,
+                               page: Int = 1) async throws -> SearchTypedVideoData
+    {
         var components = URLComponents(
             string: "https://api.bilibili.com/x/web-interface/wbi/search/type"
         )
         components?.queryItems = [
             URLQueryItem(name: "search_type", value: "video"),
             URLQueryItem(name: "keyword", value: keyword),
-            URLQueryItem(name: "page", value: String(page))
+            URLQueryItem(name: "page", value: String(page)),
         ]
 
         guard let url = components?.url else {
@@ -1580,7 +1767,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "search_type", value: "bili_user"),
             URLQueryItem(name: "keyword", value: keyword),
-            URLQueryItem(name: "page", value: String(page))
+            URLQueryItem(name: "page", value: String(page)),
         ]
 
         guard let url = components?.url else {
@@ -1621,7 +1808,7 @@ class BiliAPI {
             "platform": "android",
             "s_locale": "zh_CN",
             "statistics": "{\"appId\":1,\"platform\":3,\"version\":\"8.43.0\",\"abtest\":\"\"}",
-            "vmid": String(mid)
+            "vmid": String(mid),
         ]
     }
 
@@ -1646,9 +1833,13 @@ class BiliAPI {
             "oid": String(oid),
             "rpid": String(rpid),
             "action": isCancel ? "0" : "1",
-            "access_key": accessKey
+            "access_key": accessKey,
         ]
-        guard let request = makeAppRequest(baseURLString: urlString, method: "POST", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "POST",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -1684,9 +1875,13 @@ class BiliAPI {
             "oid": String(oid),
             "rpid": String(rpid),
             "action": isCancel ? "0" : "1",
-            "access_key": accessKey
+            "access_key": accessKey,
         ]
-        guard let request = makeAppRequest(baseURLString: urlString, method: "POST", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "POST",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -1705,7 +1900,9 @@ class BiliAPI {
 
     // MARK: - 发表评论 / 上传评论图片
 
-    func uploadCommentImage(data: Data, fileName: String = "comment.jpg") async throws -> CommentImageUploadData {
+    func uploadCommentImage(data: Data,
+                            fileName: String = "comment.jpg") async throws -> CommentImageUploadData
+    {
         guard LoginSession.shared.isLogin else {
             throw APIError.responseError(-101)
         }
@@ -1713,14 +1910,18 @@ class BiliAPI {
             throw APIError.responseError(-111)
         }
 
-        guard let url = URL(string: "https://api.bilibili.com/x/dynamic/feed/draw/upload_bfs") else {
+        guard let url = URL(string: "https://api.bilibili.com/x/dynamic/feed/draw/upload_bfs")
+        else {
             throw APIError.invalidURL
         }
 
         let boundary = "Boundary-\(UUID().uuidString)"
         var request = makeRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            "multipart/form-data; boundary=\(boundary)",
+            forHTTPHeaderField: "Content-Type"
+        )
         request.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
         request.httpBody = makeUploadBody(
             boundary: boundary,
@@ -1736,7 +1937,10 @@ class BiliAPI {
             throw APIError.requestFailed
         }
 
-        let decoded = try JSONDecoder().decode(SimpleAPIResponse<CommentImageUploadData>.self, from: respData)
+        let decoded = try JSONDecoder().decode(
+            SimpleAPIResponse<CommentImageUploadData>.self,
+            from: respData
+        )
         guard decoded.code == 0, let payload = decoded.data else {
             throw APIError.businessError(code: decoded.code, message: decoded.message)
         }
@@ -1764,7 +1968,7 @@ class BiliAPI {
             "type": "1",
             "oid": String(oid),
             "message": message,
-            "csrf": csrf
+            "csrf": csrf,
         ]
         if !pictures.isEmpty,
            let payload = try? JSONEncoder().encode(pictures),
@@ -1779,7 +1983,11 @@ class BiliAPI {
             params["parent"] = String(parent)
         }
 
-        guard let request = makeAppRequest(baseURLString: urlString, method: "POST", parameters: params) else {
+        guard let request = makeAppRequest(
+            baseURLString: urlString,
+            method: "POST",
+            parameters: params
+        ) else {
             throw APIError.invalidURL
         }
 
@@ -1790,7 +1998,10 @@ class BiliAPI {
             throw APIError.requestFailed
         }
 
-        let decoded = try JSONDecoder().decode(SimpleAPIResponse<CommentAddResponseData>.self, from: data)
+        let decoded = try JSONDecoder().decode(
+            SimpleAPIResponse<CommentAddResponseData>.self,
+            from: data
+        )
         guard decoded.code == 0, let payload = decoded.data else {
             throw APIError.businessError(code: decoded.code, message: decoded.message)
         }
@@ -1807,7 +2018,9 @@ class BiliAPI {
 
         func appendField(name: String, value: String) {
             body.append("--\(boundary)\r\n".data(using: .utf8)!)
-            body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
+            body
+                .append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n"
+                    .data(using: .utf8)!)
             body.append("\(value)\r\n".data(using: .utf8)!)
         }
 
@@ -1816,7 +2029,9 @@ class BiliAPI {
         appendField(name: "biz", value: "new_dyn")
 
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
-        body.append("Content-Disposition: form-data; name=\"file_up\"; filename=\"\(fileName)\"\r\n".data(using: .utf8)!)
+        body
+            .append("Content-Disposition: form-data; name=\"file_up\"; filename=\"\(fileName)\"\r\n"
+                .data(using: .utf8)!)
         body.append("Content-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
         body.append(fileData)
         body.append("\r\n".data(using: .utf8)!)
@@ -1828,7 +2043,7 @@ class BiliAPI {
     func fetchUserReplyEmotePackages() async throws -> [ReplyEmotePackage] {
         var components = URLComponents(string: "https://api.bilibili.com/x/emote/user/panel/web")
         components?.queryItems = [
-            URLQueryItem(name: "business", value: "reply")
+            URLQueryItem(name: "business", value: "reply"),
         ]
         guard let url = components?.url else {
             throw APIError.invalidURL
@@ -1853,7 +2068,9 @@ class BiliAPI {
 
     // MARK: - 解析App推荐接口数据
 
-    private func parseAppRecommendFeed(from data: Data) throws -> (cards: [FeedCardItem], nextIdx: Int) {
+    private func parseAppRecommendFeed(from data: Data) throws
+        -> (cards: [FeedCardItem], nextIdx: Int)
+    {
         let response = try JSONDecoder().decode(AppFeedResponse.self, from: data)
 
         guard response.code == 0, let items = response.data?.items else {
@@ -1979,7 +2196,7 @@ class BiliAPI {
     func fetchUserCardStats(mid: Int) async throws -> UserCardStats {
         var components = URLComponents(string: "https://api.bilibili.com/x/web-interface/card")
         components?.queryItems = [
-            URLQueryItem(name: "mid", value: String(mid))
+            URLQueryItem(name: "mid", value: String(mid)),
         ]
 
         guard let url = components?.url else {
@@ -2012,7 +2229,7 @@ class BiliAPI {
             string: "https://api.bilibili.com/x/web-interface/view"
         )
         components?.queryItems = [
-            URLQueryItem(name: "bvid", value: bvid)
+            URLQueryItem(name: "bvid", value: bvid),
         ]
 
         guard let url = components?.url else {
@@ -2042,7 +2259,7 @@ class BiliAPI {
         )
         components?.queryItems = [
             URLQueryItem(name: "bvid", value: bvid),
-            URLQueryItem(name: "cid", value: String(cid))
+            URLQueryItem(name: "cid", value: String(cid)),
         ]
 
         guard let url = components?.url else {
@@ -2069,7 +2286,7 @@ class BiliAPI {
             string: "https://api.bilibili.com/x/web-interface/archive/relation"
         )
         components?.queryItems = [
-            URLQueryItem(name: "bvid", value: bvid)
+            URLQueryItem(name: "bvid", value: bvid),
         ]
 
         guard let url = components?.url else {
@@ -2102,7 +2319,7 @@ class BiliAPI {
             string: "https://api.bilibili.com/x/player/pagelist"
         )
         components?.queryItems = [
-            URLQueryItem(name: "bvid", value: bvid)
+            URLQueryItem(name: "bvid", value: bvid),
         ]
 
         guard let url = components?.url else {
@@ -2137,7 +2354,7 @@ class BiliAPI {
         let parameters: [String: String] = [
             "fid": String(fid),
             "act": String(act),
-            "csrf": csrf
+            "csrf": csrf,
         ]
 
         guard let request = makePostFormRequest(
@@ -2165,7 +2382,7 @@ class BiliAPI {
         let params: [String: String] = [
             "access_key": accessKey,
             "aid": String(aid),
-            "like": isCancel ? "1" : "0"
+            "like": isCancel ? "1" : "0",
         ]
 
         guard let request = makePostFormRequest(
@@ -2195,7 +2412,7 @@ class BiliAPI {
         let params: [String: String] = [
             "access_key": accessKey,
             "aid": String(aid),
-            "dislike": isCancel ? "1" : "0"
+            "dislike": isCancel ? "1" : "0",
         ]
 
         guard let request = makePostFormRequest(
@@ -2224,7 +2441,7 @@ class BiliAPI {
 
         let parameters: [String: String] = [
             "access_key": accessKey,
-            "aid": String(aid)
+            "aid": String(aid),
         ]
 
         guard let request = makePostFormRequest(
@@ -2259,7 +2476,7 @@ class BiliAPI {
             "access_key": accessKey,
             "aid": String(aid),
             "multiply": String(multiply),
-            "select_like": "0"
+            "select_like": "0",
         ]
 
         guard let request = makePostFormRequest(
@@ -2290,7 +2507,7 @@ class BiliAPI {
         )
         components?.queryItems = [
             URLQueryItem(name: "up_mid", value: String(upMid)),
-            URLQueryItem(name: "rid", value: String(rid))
+            URLQueryItem(name: "rid", value: String(rid)),
         ]
 
         guard let url = components?.url else {
@@ -2325,7 +2542,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "pn", value: String(pn)),
             URLQueryItem(name: "ps", value: String(ps)),
-            URLQueryItem(name: "up_mid", value: String(upMid))
+            URLQueryItem(name: "up_mid", value: String(upMid)),
         ]
 
         guard let url = components?.url else {
@@ -2366,7 +2583,7 @@ class BiliAPI {
             URLQueryItem(name: "media_id", value: String(mediaId)),
             URLQueryItem(name: "pn", value: String(pn)),
             URLQueryItem(name: "ps", value: String(ps)),
-            URLQueryItem(name: "order", value: order)
+            URLQueryItem(name: "order", value: order),
         ]
         if let keyword, !keyword.isEmpty {
             components?.queryItems?.append(URLQueryItem(name: "keyword", value: keyword))
@@ -2408,7 +2625,7 @@ class BiliAPI {
         var params: [String: String] = [
             "rid": String(rid),
             "type": "2",
-            "csrf": csrf
+            "csrf": csrf,
         ]
 
         if !addMediaIds.isEmpty {
@@ -2447,7 +2664,7 @@ class BiliAPI {
 
         let params: [String: String] = [
             "bvid": bvid,
-            "csrf": csrf
+            "csrf": csrf,
         ]
 
         guard let request = makePostFormRequest(
@@ -2489,7 +2706,7 @@ class BiliAPI {
 
         let params: [String: String] = [
             "aid": String(resolvedAid),
-            "csrf": csrf
+            "csrf": csrf,
         ]
 
         guard let request = makePostFormRequest(
@@ -2551,7 +2768,7 @@ class BiliAPI {
             URLQueryItem(name: "cid", value: String(cid)),
             URLQueryItem(name: "fnval", value: String(fnval)),
             URLQueryItem(name: "fourk", value: "4048"),
-            URLQueryItem(name: "qn", value: String(qn))
+            URLQueryItem(name: "qn", value: String(qn)),
         ]
 
         guard let url = components?.url else {
@@ -2589,7 +2806,7 @@ class BiliAPI {
         )
         components?.queryItems = [
             URLQueryItem(name: "bvid", value: bvid),
-            URLQueryItem(name: "cid", value: String(cid))
+            URLQueryItem(name: "cid", value: String(cid)),
         ]
 
         guard let url = components?.url else {
@@ -2624,7 +2841,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "bvid", value: bvid),
             URLQueryItem(name: "cid", value: String(cid)),
-            URLQueryItem(name: "index", value: "0")
+            URLQueryItem(name: "index", value: "0"),
         ]
 
         guard let url = components?.url else {
@@ -2727,7 +2944,7 @@ class BiliAPI {
             URLQueryItem(name: "cid", value: String(cid)),
             URLQueryItem(name: "progress", value: String(progress)),
             URLQueryItem(name: "platform", value: "web"),
-            URLQueryItem(name: "csrf", value: LoginSession.shared.cookies?.bili_jct ?? "")
+            URLQueryItem(name: "csrf", value: LoginSession.shared.cookies?.bili_jct ?? ""),
         ]
 
         guard let url = components?.url else {
@@ -2769,7 +2986,7 @@ class BiliAPI {
         components?.queryItems = [
             URLQueryItem(name: "type", value: "1"),
             URLQueryItem(name: "oid", value: String(cid)),
-            URLQueryItem(name: "segment_index", value: String(segmentIndex))
+            URLQueryItem(name: "segment_index", value: String(segmentIndex)),
         ]
 
         guard let url = components?.url else {
@@ -2806,8 +3023,10 @@ class BiliAPI {
             let encodedKey = key.biliUrlEncoded()
             let encodedValue = value.biliUrlEncoded()
             return encodedValue.isEmpty ? encodedKey : "\(encodedKey)=\(encodedValue)"
-        }.joined(separator: "&")
-        let digest = Insecure.MD5.hash(data: (paramString + BiliAPI.appSecret).data(using: .utf8) ?? Data())
+        }
+        .joined(separator: "&")
+        let digest = Insecure.MD5
+            .hash(data: (paramString + BiliAPI.appSecret).data(using: .utf8) ?? Data())
         return digest.map { String(format: "%02hhx", $0) }.joined()
     }
 
@@ -2826,7 +3045,8 @@ class BiliAPI {
             let encodedKey = key.biliUrlEncoded()
             let encodedValue = value.biliUrlEncoded()
             return encodedValue.isEmpty ? encodedKey : "\(encodedKey)=\(encodedValue)"
-        }.joined(separator: "&")
+        }
+        .joined(separator: "&")
     }
 }
 
@@ -3306,7 +3526,9 @@ private func mapLiveSmallCard(_ room: LiveSmallCard) -> LiveCardModel {
             guard let value, !value.isEmpty else { return nil }
             return value
         }
-    let areaName = Array(NSOrderedSet(array: areaParts)).compactMap { $0 as? String }.joined(separator: " · ")
+    let areaName = Array(NSOrderedSet(array: areaParts))
+        .compactMap { $0 as? String }
+        .joined(separator: " · ")
 
     return LiveCardModel(
         roomId: String(room.id),
@@ -3328,7 +3550,9 @@ private func mapLiveAreaRoom(_ room: LiveAreaFeedRoom) -> LiveCardModel {
             guard let value, !value.isEmpty else { return nil }
             return value
         }
-    let areaName = Array(NSOrderedSet(array: areaParts)).compactMap { $0 as? String }.joined(separator: " · ")
+    let areaName = Array(NSOrderedSet(array: areaParts))
+        .compactMap { $0 as? String }
+        .joined(separator: " · ")
 
     return LiveCardModel(
         roomId: String(room.roomID),
@@ -3375,7 +3599,10 @@ struct VideoShotPreviewMetadata: Equatable {
             rows: rows,
             tileWidth: tileWidth,
             tileHeight: tileHeight,
-            timestamp: timestamps.isEmpty ? nil : timestamps[min(clampedIndex, timestamps.count - 1)]
+            timestamp: timestamps.isEmpty ? nil : timestamps[min(
+                clampedIndex,
+                timestamps.count - 1
+            )]
         )
     }
 

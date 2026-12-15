@@ -496,7 +496,7 @@ struct VideoCommentsTabView: View {
             rpid: Int(reply.id),
             username: reply.member.name.isEmpty ? "匿名用户" : reply.member.name,
             timeText: formatTimestamp(reply.ctime),
-            ipLocation: "未知",
+            ipLocation: IPLocation.displayName(reply.replyControl.location),
             content: reply.content.message,
             emotes: reply.content.emote.mapValues { emote in
                 CommentEmote(
