@@ -5,6 +5,7 @@ import UIKit
 struct DanmakuEngineConfig: Sendable, Equatable {
     var isEnabled = true
     var blockLevel: Int = 0
+    var liveMinimumScore: Int = 0
     var blockScroll = false
     var blockTop = false
     var blockBottom = false
@@ -25,6 +26,7 @@ struct DanmakuEngineConfig: Sendable, Equatable {
     func clamped() -> DanmakuEngineConfig {
         var c = self
         c.blockLevel = min(max(c.blockLevel, 0), 10)
+        c.liveMinimumScore = min(max(c.liveMinimumScore, 0), 10)
         c.topRegionRatio = min(max(c.topRegionRatio, 0.1), 1.0)
         c.bottomRegionRatio = min(max(c.bottomRegionRatio, 0.1), 1.0)
         c.opacity = min(max(c.opacity, 0.0), 1.0)
@@ -50,6 +52,7 @@ struct DanmakuEngineConfig: Sendable, Equatable {
 extension DanmakuEngineConfig: Codable {
     private enum CodingKeys: String, CodingKey {
         case isEnabled, blockLevel, blockScroll, blockTop, blockBottom, blockColorful
+        case liveMinimumScore
         case allowOverlapWhenMassive, forceAllScroll, topRegionRatio, bottomRegionRatio
         case opacity, fontWeightValue, strokeWidth, fontScale, fullscreenFontScale
         case scrollDuration, staticDuration, lineHeightMultiplier
@@ -59,6 +62,7 @@ extension DanmakuEngineConfig: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         blockLevel = try c.decodeIfPresent(Int.self, forKey: .blockLevel) ?? 0
+        liveMinimumScore = try c.decodeIfPresent(Int.self, forKey: .liveMinimumScore) ?? 0
         blockScroll = try c.decodeIfPresent(Bool.self, forKey: .blockScroll) ?? false
         blockTop = try c.decodeIfPresent(Bool.self, forKey: .blockTop) ?? false
         blockBottom = try c.decodeIfPresent(Bool.self, forKey: .blockBottom) ?? false
@@ -124,6 +128,13 @@ private struct DanmakuPreparedItem {
     let width: CGFloat
     let fontSize: CGFloat
     let advancedMotion: DanmakuAdvancedMotion?
+    let liveSegments: [LiveDanmakuSegment]
+}
+
+struct LiveDanmakuOverlayEntry {
+    let id: Int64
+    let receivedAt: TimeInterval
+    let message: LiveDanmakuMessage
 }
 
 private struct DanmakuActiveItem {
@@ -151,6 +162,7 @@ private struct DanmakuWindowStamp: Equatable {
 /// A bounded scheduler. Window replacement is incremental; config/layout/seek rebuild explicitly.
 @MainActor
 private final class DanmakuEngine {
+    private static let maxLiveActiveItems = 100
     private var config: DanmakuEngineConfig
     private var itemsByID: [Int64: DanmakuPreparedItem] = [:]
     private var ordered: [DanmakuPreparedItem] = []
@@ -169,9 +181,10 @@ private final class DanmakuEngine {
 
     func setConfig(_ value: DanmakuEngineConfig) { config = value.clamped() }
 
-    func updateLayout(size: CGSize, isFullscreen: Bool) {
+    func updateLayout(size: CGSize, isFullscreen: Bool, isLive: Bool = false) {
         guard size.width > 0, size.height > 0 else { return }
-        let largest = ordered.map(\.fontSize).max() ?? 18
+        let largest = isLive ? baseFontSize(36) * config.fontScale : ordered.map(\.fontSize)
+            .max() ?? 18
         let fullscreenRatio = config.fullscreenFontScale / max(config.fontScale, 0.01)
         let nextLineHeight = max(
             12,
@@ -200,7 +213,54 @@ private final class DanmakuEngine {
         _ elements: [Bilibili_Community_Service_Dm_V1_DanmakuElem],
         at currentTime: Double
     ) {
-        let prepared = prepare(elements)
+        installPreparedWindow(prepare(elements), at: currentTime)
+    }
+
+    func installLiveWindow(
+        _ entries: [LiveDanmakuOverlayEntry], at currentTime: Double, isFullscreen: Bool
+    ) {
+        let scale = isFullscreen ? config.fullscreenFontScale : config.fontScale
+        let items = entries.compactMap { entry -> DanmakuPreparedItem? in
+            let message = entry.message
+            let score = message.recommendationScore ?? config.liveMinimumScore
+            guard message.showsInPlayer, !message.content.isEmpty,
+                  config.liveMinimumScore == 0 || score >= config.liveMinimumScore
+            else { return nil }
+
+            let mode = message.playerMode == 4 || message.playerMode == 5 ? message.playerMode : 1
+            let kind = kind(for: mode, forceScroll: config.forceAllScroll)
+            guard !isBlocked(kind, color: message.color) else { return nil }
+            let duration = kind == .scroll ? config.scrollDuration : config.staticDuration
+            // Start the animation when the batch reaches the overlay. Preserve that
+            // time across layout changes so an existing message keeps its position.
+            let appearTime = itemsByID[entry.id]?.appearTime ?? currentTime
+            guard currentTime < appearTime + duration else { return nil }
+            if itemsByID[entry.id] == nil, currentTime >= entry.receivedAt + duration { return nil }
+            let size = baseFontSize(message.fontSize)
+            let font = UIFont.systemFont(ofSize: size * scale, weight: config.uiFontWeight)
+            let width = message.segments.reduce(CGFloat.zero) { width, segment in
+                switch segment {
+                case let .text(text):
+                    width + (text as NSString).size(withAttributes: [.font: font]).width
+                case let .emoticon(emoticon):
+                    width + emoticon.renderSize(font: font).width
+                }
+            }
+            return DanmakuPreparedItem(
+                id: entry.id, appearTime: appearTime, kind: kind, text: message.content,
+                color: UIColor(rgb: message.color), duration: duration, width: ceil(width),
+                fontSize: size * config.fontScale, advancedMotion: nil,
+                liveSegments: message.segments
+            )
+        }
+        installPreparedWindow(items, at: currentTime)
+        attemptedIDs.formIntersection(itemsByID.keys)
+        if activeItems.count > Self.maxLiveActiveItems {
+            activeItems.removeFirst(activeItems.count - Self.maxLiveActiveItems)
+        }
+    }
+
+    private func installPreparedWindow(_ prepared: [DanmakuPreparedItem], at currentTime: Double) {
         let nextByID = Dictionary(
             prepared.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -310,9 +370,7 @@ private final class DanmakuEngine {
         for element in elements where !element.content.isEmpty && ids.insert(element.id).inserted {
             guard element.weight >= Int32(c.blockLevel) else { continue }
             let kind = kind(for: Int(element.mode), forceScroll: c.forceAllScroll)
-            guard !(c.blockScroll && kind == .scroll), !(c.blockTop && kind == .top),
-                  !(c.blockBottom && kind == .bottom),
-                  !(c.blockColorful && element.color != 16_777_215) else { continue }
+            guard !isBlocked(kind, color: Int(element.color)) else { continue }
             let fontSize = baseFontSize(Int(element.fontsize)) * c.fontScale
             let font = UIFont.systemFont(ofSize: fontSize, weight: c.uiFontWeight)
             let advancedMotion = kind == .advanced ? parseAdvancedMotion(element.content) : nil
@@ -340,11 +398,18 @@ private final class DanmakuEngine {
                 duration: duration,
                 width: ceil((text as NSString).size(withAttributes: [.font: font]).width),
                 fontSize: fontSize,
-                advancedMotion: advancedMotion
+                advancedMotion: advancedMotion,
+                liveSegments: []
             )
             result.append(item)
         }
         return result
+    }
+
+    private func isBlocked(_ kind: DanmakuRenderKind, color: Int) -> Bool {
+        (config.blockScroll && kind == .scroll) || (config.blockTop && kind == .top)
+            || (config.blockBottom && kind == .bottom) ||
+            (config.blockColorful && color != 0xFFFFFF)
     }
 
     private func kind(for mode: Int, forceScroll: Bool) -> DanmakuRenderKind {
@@ -443,6 +508,7 @@ private final class DanmakuOutlinedLabel: UILabel {
     var outlineColor: UIColor = .black
     private static let outlineContext = CIContext(options: nil)
     private var cachedOutline: UIImage?
+    var emoticonLoadTask: Task<Void, Never>?
 
     func invalidateOutlineCache() {
         cachedOutline = nil
@@ -516,6 +582,13 @@ private final class DanmakuOutlinedLabel: UILabel {
     }
 }
 
+private extension LiveDanmakuEmoticon {
+    func renderSize(font: UIFont) -> CGSize {
+        let aspectRatio = min(max(width / max(height, 1), 0.25), 4)
+        return CGSize(width: ceil(font.pointSize * aspectRatio), height: ceil(font.pointSize))
+    }
+}
+
 private extension UIColor {
     var redComponent: CGFloat { var red: CGFloat = 0; getRed(
         &red,
@@ -558,6 +631,9 @@ final class DanmakuUIKitOverlay: UIView {
     private var appliedConfig: DanmakuEngineConfig
     private var lastLaidOutSize: CGSize = .zero
     private var installedWindowStamp: DanmakuWindowStamp?
+    private var installedLiveIDs: [Int64] = []
+    private var installedKeywords: [String] = []
+    private var isLive = false
 
     init(config: DanmakuEngineConfig) {
         appliedConfig = config.clamped(); engine = DanmakuEngine(config: config); super
@@ -597,13 +673,54 @@ final class DanmakuUIKitOverlay: UIView {
         startDisplayLink()
     }
 
+    func configureLive(
+        entries: [LiveDanmakuOverlayEntry], config: DanmakuEngineConfig, isFullscreen: Bool,
+        keywords: [String]
+    ) {
+        let requiresRebuild = !isLive || appliedConfig != config || self
+            .isFullscreen != isFullscreen
+            || installedKeywords != keywords
+        installedKeywords = keywords
+        isLive = true
+        self.isFullscreen = isFullscreen
+        appliedConfig = config
+        engine.setConfig(config)
+        timeProvider = { ProcessInfo.processInfo.systemUptime }
+        isPlayingProvider = { true }
+        rateProvider = { 1 }
+        seekRevisionProvider = { 0 }
+        let time = ProcessInfo.processInfo.systemUptime
+
+        engine.updateLayout(size: bounds.size, isFullscreen: isFullscreen, isLive: true)
+        let entryIDs = entries.map(\.id)
+        if requiresRebuild || installedLiveIDs != entryIDs {
+            engine.installLiveWindow(entries, at: time, isFullscreen: isFullscreen)
+            installedLiveIDs = entryIDs
+        }
+        if requiresRebuild {
+            rebuild(at: time)
+        } else {
+            engine.tick(at: time)
+            syncLabels(at: time, rate: 1)
+        }
+        startDisplayLink()
+        displayLink?.isPaused = engine.activeItems.isEmpty
+    }
+
+    func stopRendering() {
+        displayLink?.invalidate()
+        displayLink = nil
+        recycleAllLabels()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0, bounds.height > 0, bounds.size != lastLaidOutSize,
               let time = timeProvider?() else { return }
         lastLaidOutSize = bounds.size
-        engine.updateLayout(size: bounds.size, isFullscreen: isFullscreen)
+        engine.updateLayout(size: bounds.size, isFullscreen: isFullscreen, isLive: isLive)
         rebuild(at: time)
+        if isLive { displayLink?.isPaused = engine.activeItems.isEmpty }
     }
 
     private func startDisplayLink() {
@@ -626,6 +743,7 @@ final class DanmakuUIKitOverlay: UIView {
             syncLabels(at: time, rate: rate)
         }
         if !playing { pauseAnimations() }
+        if isLive, engine.activeItems.isEmpty { displayLink?.isPaused = true }
         lastSeekRevision = seekRevision
         lastRate = max(rate, 0.01)
     }
@@ -642,6 +760,8 @@ final class DanmakuUIKitOverlay: UIView {
         let ids = Set(active.map { $0.item.id })
         let expiredLabels = labels.filter { !ids.contains($0.key) }
         for (id, label) in expiredLabels {
+            label.emoticonLoadTask?.cancel()
+            label.emoticonLoadTask = nil
             label.layer.removeAllAnimations()
             label.removeFromSuperview()
             labels.removeValue(forKey: id)
@@ -666,6 +786,8 @@ final class DanmakuUIKitOverlay: UIView {
         for label in labels
             .values
         {
+            label.emoticonLoadTask?.cancel()
+            label.emoticonLoadTask = nil
             label.layer.removeAllAnimations(); label.removeFromSuperview(); reusePool.append(label)
         }; labels.removeAll()
     }
@@ -702,14 +824,44 @@ final class DanmakuUIKitOverlay: UIView {
             weight: config.uiFontWeight
         )
         label.outlineWidth = config.strokeWidth
-        label.outlineColor = UIColor.black.withAlphaComponent(config.opacity)
+        label.alpha = isLive ? config.opacity : 1
+        let textOpacity = isLive ? 1 : config.opacity
+        label.outlineColor = UIColor.black.withAlphaComponent(textOpacity)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: item.color.withAlphaComponent(textOpacity),
+        ]
         label.attributedText = NSAttributedString(
             string: item.text,
-            attributes: [
-                .font: font,
-                .foregroundColor: item.color.withAlphaComponent(config.opacity),
-            ]
+            attributes: attributes
         )
+        let urls = Set(item.liveSegments.compactMap { segment -> URL? in
+            guard case let .emoticon(emoticon) = segment else { return nil }
+            return emoticon.url
+        })
+        if !urls.isEmpty {
+            label.attributedText = liveAttributedText(
+                item,
+                font: font,
+                attributes: attributes,
+                images: [:]
+            )
+            label.emoticonLoadTask = Task { [weak label, weak self] in
+                var images: [URL: UIImage] = [:]
+                for url in urls {
+                    let image = await SharedRemoteImageStore.shared.image(for: url)
+                    guard !Task.isCancelled else { return }
+                    if let image, let label, let self {
+                        images[url] = image
+                        label.attributedText = liveAttributedText(
+                            item, font: font, attributes: attributes, images: images
+                        )
+                        label.invalidateOutlineCache()
+                        label.setNeedsDisplay()
+                    }
+                }
+            }
+        }
         label.invalidateOutlineCache()
         label.textAlignment = .center; label.numberOfLines = 1
         if let motion = item.advancedMotion {
@@ -735,6 +887,63 @@ final class DanmakuUIKitOverlay: UIView {
         )
     }
 
+    private func liveAttributedText(
+        _ item: DanmakuPreparedItem, font: UIFont,
+        attributes: [NSAttributedString.Key: Any], images: [URL: UIImage]
+    ) -> NSAttributedString {
+        let result = NSMutableAttributedString(string: "")
+        for segment in item.liveSegments {
+            switch segment {
+            case let .text(text):
+                result.append(NSAttributedString(string: text, attributes: attributes))
+            case let .emoticon(emoticon):
+                let size = emoticon.renderSize(font: font)
+                let attachment = NSTextAttachment()
+                attachment.bounds = CGRect(
+                    x: 0, y: (font.capHeight - size.height) / 2, width: size.width,
+                    height: size.height
+                )
+                attachment.image = UIGraphicsImageRenderer(size: size).image { _ in
+                    if let url = emoticon.url, let image = images[url], image.size.width > 0,
+                       image.size.height > 0
+                    {
+                        let scale = min(
+                            size.width / image.size.width,
+                            size.height / image.size.height
+                        )
+                        let fitted = CGSize(
+                            width: image.size.width * scale,
+                            height: image.size.height * scale
+                        )
+                        image.draw(in: CGRect(
+                            x: (size.width - fitted.width) / 2,
+                            y: (size.height - fitted.height) / 2,
+                            width: fitted.width, height: fitted.height
+                        ))
+                    } else {
+                        let text = emoticon.placeholder as NSString
+                        let natural = text.size(withAttributes: attributes)
+                        let scale = min(
+                            1,
+                            size.width / max(natural.width, 1),
+                            size.height / max(natural.height, 1)
+                        )
+                        var fallback = attributes
+                        fallback[.font] = font.withSize(font.pointSize * scale)
+                        let fitted = text.size(withAttributes: fallback)
+                        text.draw(at: CGPoint(
+                            x: (size.width - fitted.width) / 2, y: (size.height - fitted.height) / 2
+                        ), withAttributes: fallback)
+                    }
+                }
+                let run = NSMutableAttributedString(attachment: attachment)
+                run.addAttributes(attributes, range: NSRange(location: 0, length: run.length))
+                result.append(run)
+            }
+        }
+        return result
+    }
+
     private func position(
         _ label: DanmakuOutlinedLabel,
         for active: DanmakuActiveItem,
@@ -749,8 +958,8 @@ final class DanmakuUIKitOverlay: UIView {
         }
         guard item.kind == .scroll else { label.center = CGPoint(x: bounds.midX, y: y); return }
         let progress = min(max((time - item.appearTime) / item.duration, 0), 1)
-        let start = bounds.width - (bounds.width + label.bounds.width) * progress + label.bounds
-            .width / 2
+        let rightEdge = bounds.width + (isLive ? 2 : 0)
+        let start = rightEdge + label.bounds.width / 2 - (rightEdge + label.bounds.width) * progress
         let end = -label.bounds.width / 2
         label.center = CGPoint(x: end, y: y)
         let animation = CABasicAnimation(keyPath: "position.x"); animation
@@ -892,6 +1101,34 @@ struct DanmakuOverlayView: UIViewRepresentable {
             config: config,
             isFullscreen: isFullscreen
         )
+    }
+
+    static func dismantleUIView(_ uiView: DanmakuUIKitOverlay, coordinator _: ()) {
+        uiView.stopRendering()
+    }
+}
+
+struct LiveDanmakuOverlayView: UIViewRepresentable {
+    let keywords: [String]
+    let entries: [LiveDanmakuOverlayEntry]
+    let config: DanmakuEngineConfig
+    let isFullscreen: Bool
+
+    func makeUIView(context _: Context) -> DanmakuUIKitOverlay {
+        DanmakuUIKitOverlay(config: config)
+    }
+
+    func updateUIView(_ uiView: DanmakuUIKitOverlay, context _: Context) {
+        uiView.configureLive(
+            entries: entries,
+            config: config,
+            isFullscreen: isFullscreen,
+            keywords: keywords
+        )
+    }
+
+    static func dismantleUIView(_ uiView: DanmakuUIKitOverlay, coordinator _: ()) {
+        uiView.stopRendering()
     }
 }
 

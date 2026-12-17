@@ -27,6 +27,9 @@ struct LivePlayerView: View {
     let isFullscreen: Bool
     let aspectRatio: CGFloat
     let safeAreaInsets: EdgeInsets
+    var danmakuKeywords: [String] = []
+    var danmakuEntries: [LiveDanmakuOverlayEntry] = []
+    var danmakuConfig: DanmakuEngineConfig? = nil
 
     @State private var dragInteractionMode: DragInteractionMode = .none
     @State private var isBrightnessAdjusting = false
@@ -86,6 +89,18 @@ struct LivePlayerView: View {
                     }
                 }
                 .frame(width: videoSize.width, height: videoSize.height)
+
+                if streamURL != nil, let danmakuConfig {
+                    let overlaySize = isFullscreen && geo.size.width > geo.size.height ? geo
+                        .size : videoSize
+                    LiveDanmakuOverlayView(
+                        keywords: danmakuKeywords, entries: danmakuEntries, config: danmakuConfig,
+                        isFullscreen: isFullscreen
+                    )
+                    .frame(width: overlaySize.width, height: overlaySize.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
 
                 Color.clear
                     .contentShape(Rectangle())

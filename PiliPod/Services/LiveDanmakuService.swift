@@ -27,16 +27,31 @@ struct LiveDanmakuMessage: Identifiable, Equatable {
     let content: String
     let sentAt: Date?
     let segments: [LiveDanmakuSegment]
+    let playerMode: Int
+    let fontSize: Int
+    let color: Int
+    let recommendationScore: Int?
+    let showsInPlayer: Bool
 
     init(
         username: String,
         content: String,
         sentAt: Date?,
-        emoticons: [LiveDanmakuEmoticon] = []
+        emoticons: [LiveDanmakuEmoticon] = [],
+        playerMode: Int = 1,
+        fontSize: Int = 25,
+        color: Int = 0xFFFFFF,
+        recommendationScore: Int? = nil,
+        showsInPlayer: Bool = true
     ) {
         self.username = username
         self.content = content
         self.sentAt = sentAt
+        self.playerMode = playerMode
+        self.fontSize = fontSize
+        self.color = color
+        self.recommendationScore = recommendationScore
+        self.showsInPlayer = showsInPlayer
         segments = LiveDanmakuMessage.makeSegments(content: content, emoticons: emoticons)
     }
 
@@ -118,9 +133,11 @@ final class LiveDanmakuService: NSObject {
 
     func connect(roomID: Int) async {
         close()
+        isClosed = false
 
         do {
             let info = try await BiliAPI.shared.fetchLiveDanmakuInfo(roomID: roomID)
+            guard !isClosed, !Task.isCancelled else { return }
             guard let host = info.hosts.first else {
                 onError?("未获取到弹幕服务器")
                 return
@@ -147,9 +164,11 @@ final class LiveDanmakuService: NSObject {
             task.resume()
 
             try await sendAuthentication(token: info.token, roomID: roomID)
+            guard webSocketTask === task, !Task.isCancelled else { return }
             startHeartbeat()
             receiveLoop()
         } catch {
+            guard !isClosed, !Task.isCancelled else { return }
             ErrorLogService.record(error, context: "连接直播弹幕")
             onError?(error.localizedDescription)
         }
@@ -251,7 +270,7 @@ final class LiveDanmakuService: NSObject {
     private func decodeCommandPackets(from body: Data, protocolVersion: UInt16) {
         switch protocolVersion {
         case 0, 1:
-            decodeNestedPackets(from: body)
+            decodeCommand(from: body)
         case 2:
             if let inflated = decompress(body, algorithm: COMPRESSION_ZLIB) {
                 decodeNestedPackets(from: inflated)
@@ -268,12 +287,14 @@ final class LiveDanmakuService: NSObject {
     private func decodeNestedPackets(from data: Data) {
         for packet in decodePackets(from: data) {
             guard packet.operation == 5 else { continue }
-            if let jsonObject = try? JSONSerialization
-                .jsonObject(with: packet.body) as? [String: Any]
-            {
-                handleCommand(jsonObject)
-            }
+            decodeCommandPackets(from: packet.body, protocolVersion: packet.protocolVersion)
         }
+    }
+
+    private func decodeCommand(from data: Data) {
+        guard let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return }
+        handleCommand(payload)
     }
 
     private func handleCommand(_ payload: [String: Any]) {
@@ -290,40 +311,37 @@ final class LiveDanmakuService: NSObject {
             return
         }
 
-        let emoticons = extractEmoticons(from: info)
+        let metadata = info[0] as? [Any] ?? []
+        let details = metadata.dropFirst(15).first as? [String: Any]
+        let extra = jsonDictionary(details?["extra"])
+        let standalone = jsonDictionary(metadata.dropFirst(13).first)
+        let standaloneEmoticon = makeEmoticon(from: standalone, placeholder: content)
+        let inlineEmoticons = mapEmoticonDictionary(extra["emots"] as? [String: Any] ?? [:])
+        let emoticons = standaloneEmoticon.map { [$0] }
+            ?? (inlineEmoticons.isEmpty ? extractEmoticonsRecursively(from: info) : inlineEmoticons)
+        let rawColor = extra["color"] as? Int ?? metadata.dropFirst(3).first as? Int ?? 0xFFFFFF
+        let isPlayerHidden = extra["master_player_hidden"] as? Bool ?? false
+        let isChatOnlyEmoticon = standaloneEmoticon != nil &&
+            (standalone["in_player_area"] as? Int) == 0
         onMessage?(
             LiveDanmakuMessage(
                 username: username,
                 content: content,
                 sentAt: nil,
-                emoticons: emoticons
+                emoticons: emoticons,
+                playerMode: extra["player_mode"] as? Int ?? metadata.dropFirst().first as? Int ?? 1,
+                fontSize: extra["font_size"] as? Int ?? metadata.dropFirst(2).first as? Int ?? 25,
+                color: (0 ... 0xFFFFFF).contains(rawColor) ? rawColor : 0xFFFFFF,
+                recommendationScore: extra["recommend_score"] as? Int,
+                showsInPlayer: !isPlayerHidden && !isChatOnlyEmoticon
             )
         )
     }
 
-    private func extractEmoticons(from info: [Any]) -> [LiveDanmakuEmoticon] {
-        if let extraEmoticons = extractEmoticonsFromExtra(in: info), !extraEmoticons.isEmpty {
-            return extraEmoticons
-        }
-        return extractEmoticonsRecursively(from: info)
-    }
-
-    private func extractEmoticonsFromExtra(in info: [Any]) -> [LiveDanmakuEmoticon]? {
-        guard
-            info.indices.contains(0),
-            let meta = info[0] as? [Any],
-            meta.indices.contains(15),
-            let extraObject = meta[15] as? [String: Any],
-            let extraJSONString = extraObject["extra"] as? String,
-            let extraData = extraJSONString.data(using: .utf8),
-            let jsonObject = try? JSONSerialization.jsonObject(with: extraData) as? [String: Any],
-            let emots = jsonObject["emots"] as? [String: Any]
-        else {
-            return nil
-        }
-
-        let mapped = mapEmoticonDictionary(emots)
-        return mapped.isEmpty ? nil : mapped
+    private func jsonDictionary(_ value: Any?) -> [String: Any] {
+        if let dictionary = value as? [String: Any] { return dictionary }
+        guard let json = value as? String else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
     }
 
     private func extractEmoticonsRecursively(from value: Any?) -> [LiveDanmakuEmoticon] {
@@ -360,25 +378,27 @@ final class LiveDanmakuService: NSObject {
         dictionary.compactMap { key, value in
             guard let payload = value as? [String: Any] else { return nil }
 
-            let placeholder = (payload["emoji"] as? String)
-                ?? (payload["descript"] as? String)
-                ?? key
-            guard !placeholder.isEmpty else { return nil }
-
-            let urlString = (payload["url"] as? String)?
-                .replacingOccurrences(of: "http://", with: "https://")
-            let width =
-                CGFloat((payload["width"] as? Double) ?? Double(payload["width"] as? Int ?? 20))
-            let height =
-                CGFloat((payload["height"] as? Double) ?? Double(payload["height"] as? Int ?? 20))
-
-            return LiveDanmakuEmoticon(
-                placeholder: placeholder,
-                url: urlString.flatMap(URL.init(string:)),
-                width: max(width, 1),
-                height: max(height, 1)
-            )
+            return makeEmoticon(from: payload, placeholder: payload["emoji"] as? String ?? key)
         }
+    }
+
+    private func makeEmoticon(from payload: [String: Any],
+                              placeholder: String) -> LiveDanmakuEmoticon?
+    {
+        guard !placeholder.isEmpty, let rawURL = payload["url"] as? String,
+              var components = URLComponents(string: rawURL),
+              let host = components.host, !host.isEmpty,
+              components.scheme == "http" || components.scheme == "https" || components
+              .scheme == nil
+        else { return nil }
+        components.scheme = "https"
+        guard let url = components.url else { return nil }
+        return LiveDanmakuEmoticon(
+            placeholder: placeholder,
+            url: url,
+            width: CGFloat(max(payload["width"] as? Double ?? 20, 1)),
+            height: CGFloat(max(payload["height"] as? Double ?? 20, 1))
+        )
     }
 
     private func decodePackets(from data: Data) -> [DecodedPacket] {
@@ -392,7 +412,7 @@ final class LiveDanmakuService: NSObject {
             let operation = data.readUInt32(at: offset + 8)
 
             guard packetLength > 0, offset + packetLength <= data.count,
-                  headerLength <= packetLength
+                  headerLength >= 16, headerLength <= packetLength
             else {
                 break
             }
@@ -466,10 +486,10 @@ private extension FixedWidthInteger {
 
 private extension Data {
     func readUInt16(at offset: Int) -> UInt16 {
-        subdata(in: offset ..< (offset + 2)).withUnsafeBytes { $0.load(as: UInt16.self).bigEndian }
+        withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt16.self).bigEndian }
     }
 
     func readUInt32(at offset: Int) -> UInt32 {
-        subdata(in: offset ..< (offset + 4)).withUnsafeBytes { $0.load(as: UInt32.self).bigEndian }
+        withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).bigEndian }
     }
 }

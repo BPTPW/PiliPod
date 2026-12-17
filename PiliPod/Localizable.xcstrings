@@ -1813,6 +1813,38 @@
         }
       }
     },
+    "暂时无法读取账号屏蔽词。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load blocked keywords from your account."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントのブロックキーワードを取得できませんでした。"
+          }
+        }
+      }
+    },
+    "最低评分为 0 时关闭评分过滤。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set the minimum score to 0 to disable score filtering."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最低スコアを0にすると、スコアによるフィルターが無効になります。"
+          }
+        }
+      }
+    },
     "最多保留" : {
       "localizations" : {
         "en" : {
@@ -3317,6 +3349,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始用プレイリストの準備開始"
+          }
+        }
+      }
+    },
+    "未能完成屏蔽词修改，请核对账号词表。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not complete the change. Check your account’s blocked keywords."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を完了できませんでした。アカウントのブロックキーワードを確認してください。"
+          }
+        }
+      }
+    },
+    "添加屏蔽关键词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add blocked keyword"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブロックするキーワードを追加"
           }
         }
       }
@@ -5376,6 +5440,22 @@
         }
       }
     },
+    "登录后可管理直播弹幕屏蔽词。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to manage blocked live danmaku keywords."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログインするとライブ弾幕のブロックキーワードを管理できます。"
+          }
+        }
+      }
+    },
     "登录数据" : {
       "localizations" : {
         "en" : {
@@ -5504,6 +5584,22 @@
         }
       }
     },
+    "直播屏蔽关键词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live blocked keyword"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブでブロックするキーワード"
+          }
+        }
+      }
+    },
     "直播延迟过大时，自动小幅加速播放以追上最新进度。" : {
       "localizations" : {
         "en" : {
@@ -5516,6 +5612,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ライブの遅延が大きくなった場合、再生速度を自動的に少し上げて最新の位置に追いつきます。"
+          }
+        }
+      }
+    },
+    "直播弹幕屏蔽词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocked live danmaku keywords"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ弾幕のブロックキーワード"
+          }
+        }
+      }
+    },
+    "直播弹幕最低评分" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimum live danmaku score"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ弾幕の最低スコア"
+          }
+        }
+      }
+    },
+    "直播弹幕过滤" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live danmaku filters"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ弾幕のフィルター"
           }
         }
       }
@@ -5692,6 +5836,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "超大バッファを使用することを確認"
+          }
+        }
+      }
+    },
+    "编辑屏蔽词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit blocked keyword"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブロックキーワードを編集"
           }
         }
       }

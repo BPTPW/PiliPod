@@ -25,6 +25,7 @@ struct LivePlaybackPage: View {
 
     let room: LiveCardModel
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var loginSession = LoginSession.shared
     @State private var viewModel: LivePlaybackViewModel
     @State private var player = PlaybackSession()
     @State private var playerUISnapshot = PlayerUIPlaybackSnapshot()
@@ -40,6 +41,11 @@ struct LivePlaybackPage: View {
     @State private var showStreamInfo = false
     @State private var liveStreamDiagnostics: LiveStreamDiagnostics?
     @State private var streamInfoRefreshTask: Task<Void, Never>?
+    @State private var danmakuConfig = DanmakuConfigStore.load()
+    @State private var isDanmakuEnabled = DanmakuConfigStore.load().isEnabled
+    @State private var danmakuVisibleSince: TimeInterval = 0
+    @State private var showDanmakuSettings = false
+    @State private var shield = LiveShieldKeywords()
 #if canImport(UIKit)
     @State private var preferredFullscreenOrientation: UIInterfaceOrientation = .landscapeRight
     @StateObject private var audioSessionManager = VideoPlaybackAudioSessionManager()
@@ -97,6 +103,7 @@ struct LivePlaybackPage: View {
                     .init(username: "风景收集员", content: "刚好赶上日出！", sentAt: nil),
                     .init(username: "晨光", content: "今天的天气真好，远处的山也看得很清楚。", sentAt: nil),
                 ]
+                viewModel.addPreviewDanmaku()
                 return
             }
             #endif
@@ -112,6 +119,9 @@ struct LivePlaybackPage: View {
                 Task { await syncSystemMediaControlWhenPlaybackStarts() }
             }
 #endif
+        }
+        .task(id: activeAccountID) {
+            await shield.load(accountID: activeAccountID, roomID: Int(room.roomId))
         }
         .onDisappear {
             hideControlsTask?.cancel()
@@ -165,6 +175,7 @@ struct LivePlaybackPage: View {
             #if DEBUG
             if PreviewSamples.isActive { return }
             #endif
+            danmakuVisibleSince = ProcessInfo.processInfo.systemUptime
             resetLatencySync()
 #if canImport(UIKit)
             guard newValue != nil else { return }
@@ -197,6 +208,17 @@ struct LivePlaybackPage: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showDanmakuSettings, onDismiss: reloadDanmakuSettings) {
+            NavigationStack {
+                AppDanmakuSettingsContainerView(liveShield: shield)
+                    .id(activeAccountID)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("关闭") { showDanmakuSettings = false }
+                        }
+                    }
+            }
+        }
         .statusBarHidden(isFullscreen)
     }
 
@@ -222,7 +244,13 @@ struct LivePlaybackPage: View {
                 player: player,
                 isFullscreen: isFullscreen,
                 aspectRatio: viewModel.aspectRatio,
-                safeAreaInsets: geo.safeAreaInsets
+                safeAreaInsets: geo.safeAreaInsets,
+                danmakuKeywords: shield.keywords,
+                danmakuEntries: viewModel.overlayEntries.filter {
+                    $0.receivedAt >= danmakuVisibleSince && !shield.blocks($0.message.content)
+                },
+                danmakuConfig: isDanmakuEnabled && canDisplayDanmaku && hasLoadedShield
+                    ? danmakuConfig : nil
             )
             .frame(width: playerWidth, height: playerHeight, alignment: .center)
             .ignoresSafeArea(isFullscreen ? .all : [])
@@ -259,6 +287,9 @@ struct LivePlaybackPage: View {
         }
         .onChange(of: player.uiSnapshot) { oldSnapshot, snapshot in
             playerUISnapshot = snapshot
+            if !oldSnapshot.isPlaying && snapshot.isPlaying {
+                danmakuVisibleSince = ProcessInfo.processInfo.systemUptime
+            }
             updateLatencySync(with: snapshot)
             if !oldSnapshot.isPlaying && snapshot.isPlaying && controlsVisible {
                 refreshControlsAutoHideIfNeeded()
@@ -296,11 +327,41 @@ struct LivePlaybackPage: View {
             .padding(.horizontal, 12)
             .padding(.top, 16)
 
-            LiveDanmakuListView(messages: viewModel.messages)
+            LiveDanmakuListView(messages: hasLoadedShield ? viewModel.messages.filter {
+                !shield.blocks($0.content)
+            } : [])
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.bottom, 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var activeAccountID: String? {
+        #if DEBUG
+        if PreviewSamples.isActive { return nil }
+        #endif
+        guard loginSession.isLogin else { return nil }
+        return loginSession.cookies?.DedeUserID
+    }
+
+    private var hasLoadedShield: Bool {
+        shield.accountID == activeAccountID && !shield.isLoading
+    }
+
+    private var canDisplayDanmaku: Bool {
+        #if DEBUG
+        if PreviewSamples.isActive { return true }
+        #endif
+        return playerUISnapshot.isPlaying
+    }
+
+    private func reloadDanmakuSettings() {
+        let settings = DanmakuConfigStore.load()
+        if settings.isEnabled != danmakuConfig.isEnabled {
+            danmakuVisibleSince = ProcessInfo.processInfo.systemUptime
+            isDanmakuEnabled = settings.isEnabled
+        }
+        danmakuConfig = settings
     }
 
     private var liveBackground: some View {
@@ -445,6 +506,22 @@ struct LivePlaybackPage: View {
                     showControlsAndAutoHideIfNeeded(forceShow: true)
                 }
 
+                controlCircleButton(imageName: isDanmakuEnabled ? "DanmakuOn" : "DanmakuOff") {
+                    danmakuVisibleSince = ProcessInfo.processInfo.systemUptime
+                    isDanmakuEnabled.toggle()
+                    showControlsAndAutoHideIfNeeded(forceShow: true)
+                }
+                .accessibilityLabel("弹幕")
+                .accessibilityValue(isDanmakuEnabled ? "已开启" : "已关闭")
+
+                if isDanmakuEnabled {
+                    controlCircleButton(imageName: "DanmakuSetting") {
+                        showDanmakuSettings = true
+                        showControlsAndAutoHideIfNeeded(forceShow: true)
+                    }
+                    .accessibilityLabel("弹幕设置")
+                }
+
                 Spacer(minLength: 0)
 
                 LiveQualityMenuView(
@@ -557,9 +634,27 @@ struct LivePlaybackPage: View {
     }
 
     private func controlCircleButton(systemName: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        controlCircleButton(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .semibold))
+        }
+    }
+
+    private func controlCircleButton(imageName: String, action: @escaping () -> Void) -> some View {
+        controlCircleButton(action: action) {
+            Image(imageName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 16, height: 16)
+        }
+    }
+
+    private func controlCircleButton(
+        action: @escaping () -> Void, @ViewBuilder label: () -> some View
+    ) -> some View {
+        Button(action: action) {
+            label()
                 .foregroundStyle(.white)
                 .frame(width: 32, height: 32)
         }
@@ -856,12 +951,14 @@ private final class LivePlaybackViewModel {
     var streamURL: URL?
     var aspectRatio: CGFloat = 16.0 / 9.0
     var messages: [LiveDanmakuMessage] = []
+    private(set) var overlayEntries: [LiveDanmakuOverlayEntry] = []
     var qualityOptions: [VideoQualityOption] = []
     var isLoading = false
     private var currentQn: Int
     private var hasLoaded = false
     private let danmakuService = LiveDanmakuService()
-    private var pendingMessages: [LiveDanmakuMessage] = []
+    private var pendingEntries: [LiveDanmakuOverlayEntry] = []
+    private var nextOverlayID: Int64 = 0
     private var danmakuFlushTask: Task<Void, Never>?
 
     init(room: LiveCardModel) {
@@ -957,6 +1054,8 @@ private final class LivePlaybackViewModel {
     func teardown() {
         danmakuFlushTask?.cancel()
         danmakuFlushTask = nil
+        pendingEntries.removeAll()
+        overlayEntries.removeAll()
         danmakuService.close()
     }
 
@@ -1067,11 +1166,12 @@ private final class LivePlaybackViewModel {
         } catch {
             print("fetchLiveDanmakuHistory failed: \(error.localizedDescription)")
         }
+        guard !Task.isCancelled else { return }
         await danmakuService.connect(roomID: roomID)
     }
 
     private func enqueueDanmakuMessage(_ message: LiveDanmakuMessage) {
-        pendingMessages.append(message)
+        pendingEntries.append(makeOverlayEntry(message))
         guard danmakuFlushTask == nil else { return }
 
         danmakuFlushTask = Task { @MainActor [weak self] in
@@ -1080,7 +1180,7 @@ private final class LivePlaybackViewModel {
                 try? await Task.sleep(nanoseconds: Self.danmakuFlushIntervalNanoseconds)
                 guard !Task.isCancelled else { return }
                 flushPendingDanmakuMessages()
-                if pendingMessages.isEmpty {
+                if pendingEntries.isEmpty {
                     danmakuFlushTask = nil
                     return
                 }
@@ -1089,17 +1189,37 @@ private final class LivePlaybackViewModel {
     }
 
     private func flushPendingDanmakuMessages() {
-        guard !pendingMessages.isEmpty else { return }
-        let incomingMessages = pendingMessages
-        pendingMessages.removeAll(keepingCapacity: true)
+        guard !pendingEntries.isEmpty else { return }
+        let incoming = pendingEntries.suffix(Self.maxDanmakuMessages)
+        pendingEntries.removeAll(keepingCapacity: true)
 
-        let overflowCount = max(0, messages.count + incomingMessages.count - Self.maxDanmakuMessages)
+        let overflowCount = max(0, messages.count + incoming.count - Self.maxDanmakuMessages)
         if overflowCount > 0 {
             messages.removeFirst(overflowCount)
         }
 
-        messages.append(contentsOf: incomingMessages)
+        messages.append(contentsOf: incoming.map(\.message))
+        overlayEntries = Array((overlayEntries + incoming).suffix(Self.maxDanmakuMessages))
     }
+
+    private func makeOverlayEntry(_ message: LiveDanmakuMessage) -> LiveDanmakuOverlayEntry {
+        nextOverlayID += 1
+        return LiveDanmakuOverlayEntry(
+            id: nextOverlayID, receivedAt: ProcessInfo.processInfo.systemUptime, message: message
+        )
+    }
+
+    #if DEBUG
+    func addPreviewDanmaku() {
+        let samples: [LiveDanmakuMessage] = [
+            .init(username: "晨光", content: "刚好赶上日出！", sentAt: nil, playerMode: 5, color: 0xFFCC66),
+            .init(username: "观众", content: "晚上好 [热]", sentAt: nil, emoticons: [
+                .init(placeholder: "[热]", url: URL(string: PreviewSamples.cover), width: 20, height: 20)
+            ])
+        ]
+        overlayEntries = samples.map { makeOverlayEntry($0) }
+    }
+    #endif
 
     private static func trimDanmakuMessages(_ messages: [LiveDanmakuMessage]) -> [LiveDanmakuMessage] {
         guard messages.count > maxDanmakuMessages else { return messages }
@@ -1253,28 +1373,29 @@ private struct LiveDanmakuRow: View {
 }
 
 private struct LiveDanmakuWrappedContent: View {
+    private let fontSize: CGFloat = 15
     let username: String
     let segments: [LiveDanmakuSegment]
 
     var body: some View {
         LiveDanmakuFlowLayout(horizontalSpacing: 0, verticalSpacing: 2) {
             Text("\(username): ")
-                .font(.system(size: 15))
+                .font(.system(size: fontSize))
                 .foregroundStyle(.teal)
 
             if segments.isEmpty {
                 Text("")
-                    .font(.system(size: 15))
+                    .font(.system(size: fontSize))
                     .foregroundStyle(.white)
             } else {
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
                     switch segment {
                     case .text(let text):
                         Text(text)
-                            .font(.system(size: 15))
+                            .font(.system(size: fontSize))
                             .foregroundStyle(.white)
                     case .emoticon(let emoticon):
-                        LiveDanmakuEmoticonView(emoticon: emoticon)
+                        LiveDanmakuEmoticonView(emoticon: emoticon, fontSize: fontSize)
                     }
                 }
             }
@@ -1284,8 +1405,10 @@ private struct LiveDanmakuWrappedContent: View {
 
 private struct LiveDanmakuEmoticonView: View {
     let emoticon: LiveDanmakuEmoticon
+    let fontSize: CGFloat
 
     var body: some View {
+        let scale = min(1, fontSize * 1.5 / max(emoticon.height, 1))
         CachedAsyncImage(url: emoticon.url) { phase in
             if case .success(let image) = phase {
                 image
@@ -1294,12 +1417,12 @@ private struct LiveDanmakuEmoticonView: View {
                     .scaledToFit()
             } else {
                 Text(emoticon.placeholder)
-                    .font(.system(size: 15))
+                    .font(.system(size: fontSize))
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
         }
-        .frame(width: emoticon.width, height: emoticon.height)
+        .frame(width: emoticon.width * scale, height: emoticon.height * scale)
         .offset(y: 2)
     }
 }

@@ -1073,6 +1073,59 @@ class BiliAPI {
         )
     }
 
+    func fetchLiveAccountShieldKeywords(roomID: Int) async throws -> [String] {
+        var components = URLComponents(
+            string: "https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByUser"
+        )
+        components?.queryItems = [URLQueryItem(name: "room_id", value: String(roomID))]
+        guard let url = components?.url else { throw APIError.invalidURL }
+
+        var request = makeRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 6
+        request.setValue("https://live.bilibili.com/\(roomID)", forHTTPHeaderField: "Referer")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200 ... 299).contains(httpResponse.statusCode)
+        else { throw APIError.requestFailed }
+
+        let decoded = try JSONDecoder().decode(
+            DecodableAPIResponse<LiveAccountShieldData>.self, from: data
+        )
+        guard decoded.code == 0 else {
+            throw APIError.businessError(code: decoded.code, message: decoded.message)
+        }
+        guard let shield = decoded.data?.shieldInfo else { throw APIError.requestFailed }
+        return shield.keywords
+    }
+
+    @MainActor
+    func setLiveShieldKeyword(_ keyword: String, blocked: Bool, accountID: String) async throws {
+        guard LoginSession.shared.isLogin, let cookies = LoginSession.shared.cookies,
+              cookies.DedeUserID == accountID, !cookies.bili_jct.isEmpty
+        else { throw APIError.responseError(-101) }
+
+        let action = blocked ? "AddShieldKeyword" : "DelShieldKeyword"
+        guard var request = makePostFormRequest(
+            urlString: "https://api.live.bilibili.com/xlive/web-ucenter/v1/banned/\(action)",
+            parameters: ["keyword": keyword, "csrf": cookies.bili_jct, "csrf_token": cookies.bili_jct]
+        ) else { throw APIError.invalidURL }
+        request.setValue("https://live.bilibili.com/", forHTTPHeaderField: "Referer")
+        request.timeoutInterval = 10
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode)
+        else { throw APIError.requestFailed }
+
+        struct Result: Decodable {
+            let code: Int
+            let message: String?
+        }
+        let result = try JSONDecoder().decode(Result.self, from: data)
+        guard result.code == 0 else {
+            throw APIError.businessError(code: result.code, message: result.message)
+        }
+    }
+
     func fetchLiveDanmakuHistory(roomID: Int) async throws -> [LiveDanmakuMessage] {
         var components = URLComponents(
             string: "https://api.live.bilibili.com/xlive/web-room/v1/dM/gethistory"
@@ -3468,6 +3521,36 @@ private struct LiveDanmakuHistoryResponse: Codable {
     let code: Int
     let message: String
     let data: LiveDanmakuHistoryData?
+}
+
+private struct LiveAccountShieldData: Decodable {
+    let shieldInfo: ShieldInfo?
+
+    enum CodingKeys: String, CodingKey {
+        case shieldInfo = "shield_info"
+    }
+
+    struct ShieldInfo: Decodable {
+        let keywords: [String]
+
+        private enum CodingKeys: String, CodingKey {
+            case keywords = "keyword_list"
+        }
+
+        private struct Keyword: Decodable {
+            let keyword: String
+        }
+
+        init(from decoder: any Swift.Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            if let strings = try? container.decode([String].self, forKey: .keywords) {
+                keywords = strings
+            } else {
+                keywords = try container.decodeIfPresent([Keyword].self, forKey: .keywords)?
+                    .map(\.keyword) ?? []
+            }
+        }
+    }
 }
 
 private struct LiveRoomInfoResponse: Codable {
