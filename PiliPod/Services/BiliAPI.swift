@@ -1352,14 +1352,16 @@ class BiliAPI {
         )) }
         components?.queryItems = queryItems
         guard let url = components?.url else { throw APIError.invalidURL }
-        let signedURL = try await BiliWbiSigner.shared.sign(url: url)
-        var request = makeRequest(url: signedURL)
+        var request = makeRequest(url: url)
+        // 空间动态在未登录时仍需 WBI 签名。
+        if LoginSession.shared.cookies?.SESSDATA.isEmpty ?? true {
+            request.url = try await BiliWbiSigner.shared.sign(url: url)
+        }
         request.setValue(
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15",
             forHTTPHeaderField: "User-Agent"
         )
         request.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
-        request.setValue("web", forHTTPHeaderField: "Origin")
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse,
