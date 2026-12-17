@@ -8,7 +8,7 @@
 import Foundation
 import Observation
 
-/// 推荐 API 模式（后续通过设置动态切换，当前固定为 App 版）
+/// 推荐 API 模式
 enum RecommendAPIMode: String, CaseIterable, Codable {
     case web
     case app
