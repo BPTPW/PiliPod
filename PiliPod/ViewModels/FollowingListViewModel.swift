@@ -40,6 +40,17 @@ final class FollowingListViewModel: ObservableObject {
     }
 
     func refresh() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                users = PreviewSamples.sessions.map {
+                    FollowingUser(mid: Int($0.talkerID), attribute: 2, mtime: nil, special: nil,
+                                  uname: $0.name, face: $0.avatarURL, sign: "分享日常与旅途",
+                                  followTime: "昨天")
+                }
+                hasMore = false
+                return
+            }
+        #endif
         isLoading = true
         errorMessage = nil
         hasMore = true

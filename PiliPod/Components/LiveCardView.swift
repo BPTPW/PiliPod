@@ -137,20 +137,22 @@ struct LiveCardView: View {
     }
 }
 
-#Preview {
-    LiveCardView(
-        model: LiveCardModel(
-            roomId: "226000",
-            uid: 123_456,
-            title: "实时直播间标题示例",
-            coverURL: "https://picsum.photos/400/250",
-            onlineCount: "1.2万",
-            anchorName: "主播昵称",
-            faceURL: "https://picsum.photos/80",
-            areaName: "手游 · 王者荣耀",
-            badgeText: "已关注",
-            link: "https://live.bilibili.com/226000"
+#if DEBUG
+    #Preview {
+        LiveCardView(
+            model: LiveCardModel(
+                roomId: "226000",
+                uid: 123_456,
+                title: "实时直播间标题示例",
+                coverURL: PreviewSamples.cover,
+                onlineCount: "1.2万",
+                anchorName: "主播昵称",
+                faceURL: PreviewSamples.avatar,
+                areaName: "手游 · 王者荣耀",
+                badgeText: "已关注",
+                link: "https://live.bilibili.com/226000"
+            )
         )
-    )
-    .padding()
-}
+        .padding()
+    }
+#endif

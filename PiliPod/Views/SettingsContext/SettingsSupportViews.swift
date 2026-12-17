@@ -90,3 +90,23 @@ struct ChoiceListView<Option: Hashable>: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var selection = RecommendAPIMode.app
+        NavigationStack {
+            List {
+                NavigationLink {
+                    ChoiceListView(title: "推荐来源", options: RecommendAPIMode.allCases,
+                                   selection: $selection, titleFor: \.title)
+                } label: {
+                    SettingsCategoryRow(title: "推荐流", systemImage: "play.rectangle", tint: .pink)
+                }
+            }
+        }
+    }
+
+    #Preview("占位页") {
+        NavigationStack { SettingsPlaceholderView(title: "设置", systemImage: "gear") }
+    }
+#endif

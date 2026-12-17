@@ -195,3 +195,20 @@ import SwiftUI
         }
     }
 #endif
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var presented = true
+        Button("听视频") { presented = true }
+            .background {
+                NativeListenVideoSheetPresenter(isPresented: $presented) {
+                    ListenVideoPlayerSheet(
+                        player: PlaybackSession(), coverURL: URL(string: PreviewSamples.cover),
+                        title: PreviewSamples.titles[0], artist: PreviewSamples.author,
+                        segments: PreviewSamples.segments,
+                        onDismiss: { presented = false }, onTogglePlayPause: {}, onSeek: { _ in }
+                    )
+                }
+            }
+    }
+#endif

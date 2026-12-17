@@ -55,3 +55,14 @@ struct UserSpaceDynamicDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack {
+            UserSpaceDynamicDetailView(
+                item: PreviewSamples.dynamics[0], onVideoTap: { _ in },
+                onLiveTap: { _ in }, onAuthorTap: { _ in }
+            )
+        }
+    }
+#endif

@@ -342,6 +342,14 @@ struct VideoCommentsTabView: View {
 
     @MainActor
     private func loadComments() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                comments = PreviewSamples.comments
+                hasMore = false
+                hasLoaded = true
+                return
+            }
+        #endif
         isLoading = true
         errorText = nil
         defer { isLoading = false }
@@ -386,6 +394,14 @@ struct VideoCommentsTabView: View {
 
     @MainActor
     private func openDetailMode(with comment: CommentItem) async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                detailRootComment = comment
+                detailReplies = PreviewSamples.comments.filter { $0.rpid != comment.rpid }
+                detailHasMore = false
+                return
+            }
+        #endif
         guard comment.rpid > 0 else { return }
         detailRootComment = comment
         detailReplies = []
@@ -684,3 +700,9 @@ private enum ComposerContext {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        VideoCommentsTabView(aid: 1, onOpenUserSpace: { _ in })
+    }
+#endif

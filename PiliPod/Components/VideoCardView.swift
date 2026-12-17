@@ -134,6 +134,15 @@ struct VideoCardView: View {
         }
         .toast(message: $watchLaterMessage)
         .task(id: video.bvid) {
+            #if DEBUG
+                if PreviewSamples.isActive {
+                    sponsorLabel = video.cid == 1 ? SponsorBlockVideoLabel(
+                        cid: "1", category: "sponsor", uuid: "preview", locked: 0, votes: 12,
+                        videoDuration: 620
+                    ) : nil
+                    return
+                }
+            #endif
             sponsorLabel = await SponsorBlockAPI
                 .fetchPrimaryVideoLabelIfAvailable(videoID: video.bvid)
         }
@@ -155,36 +164,6 @@ struct VideoCardView: View {
     }
 }
 
-#Preview {
-    struct PreviewWrapper: View {
-        @Namespace private var ns
-
-        var body: some View {
-            VideoCardView(
-                video: VideoItem(
-                    bvid: "BV1234567890",
-                    cid: nil,
-                    cover: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
-                    title: "测试视频标题",
-                    playCount: "12万",
-                    danmakuCount: "345",
-                    uploader: "测试UP主",
-                    duration: 325,
-                    progressSeconds: nil,
-                    publishTimeText: "2026-05-25",
-                    bottomRcmdReasonText: "已关注"
-                ),
-                namespace: ns,
-                thumbnailWidth: 180,
-                onTap: {}
-            )
-            .padding()
-        }
-    }
-
-    return PreviewWrapper()
-}
-
 private extension View {
     @ViewBuilder
     func heroTransitionSource(id: String, in namespace: Namespace.ID) -> some View {
@@ -199,3 +178,14 @@ private extension View {
 private func sponsorBlockTintColor(for category: String) -> Color? {
     SponsorBlockCategory(rawValue: category)?.color
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @Namespace var namespace
+        HStack(alignment: .top) {
+            ForEach(PreviewSamples.videos.prefix(2)) { video in
+                VideoCardView(video: video, namespace: namespace, thumbnailWidth: 160, onTap: {})
+            }
+        }
+    }
+#endif

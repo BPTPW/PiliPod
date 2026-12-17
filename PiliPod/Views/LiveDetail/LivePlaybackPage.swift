@@ -90,6 +90,16 @@ struct LivePlaybackPage: View {
 #endif
         }
         .task {
+            #if DEBUG
+            if PreviewSamples.isActive {
+                viewModel.streamURL = PreviewSamples.stream.videoURL
+                viewModel.messages = [
+                    .init(username: "风景收集员", content: "刚好赶上日出！", sentAt: nil),
+                    .init(username: "晨光", content: "今天的天气真好，远处的山也看得很清楚。", sentAt: nil),
+                ]
+                return
+            }
+            #endif
 #if canImport(UIKit)
             configureAudioSessionHandlers()
             startMediaControlSyncLoopIfNeeded()
@@ -152,6 +162,9 @@ struct LivePlaybackPage: View {
         }
 #endif
         .onChange(of: viewModel.streamURL) { _, newValue in
+            #if DEBUG
+            if PreviewSamples.isActive { return }
+            #endif
             resetLatencySync()
 #if canImport(UIKit)
             guard newValue != nil else { return }
@@ -1402,19 +1415,21 @@ private struct LiveDanmakuBottomPreferenceKey: PreferenceKey {
     }
 }
 
+#if DEBUG
 #Preview {
     LivePlaybackPage(
         room: LiveCardModel(
             roomId: "226000",
             uid: 123456,
             title: "实时直播间标题示例",
-            coverURL: "https://picsum.photos/400/250",
+            coverURL: PreviewSamples.cover,
             onlineCount: "1.2万人气",
             anchorName: "主播昵称",
-            faceURL: "https://picsum.photos/80",
+            faceURL: PreviewSamples.avatar,
             areaName: "手游 · 王者荣耀",
             badgeText: "已关注",
             link: nil
         )
     )
 }
+#endif

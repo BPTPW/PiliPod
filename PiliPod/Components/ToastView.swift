@@ -65,3 +65,9 @@ extension View {
         )
     }
 }
+
+#if DEBUG
+    #Preview {
+        Color.clear.toast(message: .constant("已添加到稍后再看"))
+    }
+#endif

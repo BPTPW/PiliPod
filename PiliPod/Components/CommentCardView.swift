@@ -541,11 +541,11 @@ private struct EmoteRichTextView: View {
     }
 #endif
 
-#Preview {
-    List {
-        CommentCardView(
-            comment: CommentItem(
-                avatarURL: nil,
+#if DEBUG
+    extension PreviewSamples {
+        static let comments = [
+            CommentItem(
+                avatarURL: PreviewSamples.avatar,
                 mid: 1,
                 rpid: 1001,
                 username: "PiliUser",
@@ -554,7 +554,7 @@ private struct EmoteRichTextView: View {
                 content: "这期节目观点很有意思，尤其是关于创作流程那一段，反复听了两遍。",
                 emotes: [:],
                 pictures: [CommentPicture(
-                    url: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
+                    url: PreviewSamples.cover,
                     width: 672,
                     height: 378
                 )],
@@ -573,12 +573,9 @@ private struct EmoteRichTextView: View {
                     ),
                 ],
                 replyCount: 4
-            )
-        )
-
-        CommentCardView(
-            comment: CommentItem(
-                avatarURL: nil,
+            ),
+            CommentItem(
+                avatarURL: PreviewSamples.avatar,
                 mid: 2,
                 rpid: 1002,
                 username: "AnotherUser",
@@ -594,8 +591,14 @@ private struct EmoteRichTextView: View {
                 isUpLikedByAuthor: false,
                 replies: [],
                 replyCount: 0
-            )
-        )
+            ),
+        ]
     }
-    .listStyle(.plain)
-}
+
+    #Preview {
+        List(PreviewSamples.comments) { comment in
+            CommentCardView(comment: comment)
+        }
+        .listStyle(.plain)
+    }
+#endif

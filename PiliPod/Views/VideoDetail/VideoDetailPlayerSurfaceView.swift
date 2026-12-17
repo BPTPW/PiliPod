@@ -973,3 +973,33 @@ struct VideoDetailPlayerSurfaceView: View {
         .transition(.opacity)
     }
 }
+
+#if DEBUG
+#Preview {
+    @Previewable @State var config = DanmakuEngineConfig()
+    @Previewable @State var enabled = true
+    @Previewable @State var fullscreen = false
+    GeometryReader { proxy in
+        VideoDetailPlayerSurfaceView(
+            stream: PreviewSamples.stream, player: PlaybackSession(), startupCover: PreviewSamples.cover,
+            playerViewID: "preview", containerSize: proxy.size, inlineHeight: proxy.size.width * 9 / 16,
+            safeAreaInsets: proxy.safeAreaInsets, nonFullscreenBackSwipeReservedWidth: 20,
+            maxHorizontalSeekOffset: 90, verticalBrightnessDragSensitivity: 1.25,
+            progressSegments: PreviewSamples.segments, progressBarStyle: .system,
+            danmakuElements: PreviewSamples.danmaku, danmakuOverlayConfig: config,
+            qualityOptions: [.init(id: 80, code: 80, label: "1080P")], selectedQualityCode: 80,
+            selectedPlaybackRate: 1, supportsDolby: true, isDolbyEnabled: false, onToggleDolby: {},
+            subtitleOptions: [], videoTitle: PreviewSamples.titles[0],
+            showsSponsorButton: true, showsSponsorInfoButton: true, videoShotMetadata: nil,
+            manualSkipTitle: nil, previewDraftInfo: nil, currentVideoDurationFallback: 620,
+            onBack: {}, onShowDanmakuSettingsSheet: {}, onShowListenVideo: {},
+            onShowSponsorSegments: {}, onShowSponsorSubmit: {}, onCacheVideo: {}, onReloadVideo: {},
+            onStartPictureInPicture: {}, onSelectQuality: { _ in }, onSelectPlaybackRate: { _ in },
+            onManualSkip: {}, onPlaybackStateSync: { _ in }, onPlaybackTick: { _ in },
+            onPreloadDanmakuBoundary: { _ in }, onPreviewDraftFinished: {}, onPlaybackEnded: {},
+            onToggleFullscreen: { fullscreen.toggle() }, danmakuConfig: $config,
+            isDanmakuEnabled: $enabled, isFullscreen: $fullscreen, selectedSubtitleID: .constant(nil)
+        )
+    }
+}
+#endif

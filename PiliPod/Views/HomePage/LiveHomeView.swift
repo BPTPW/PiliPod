@@ -253,6 +253,17 @@ final class LiveHomeViewModel {
     }
 
     private func fetchHomeData() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                rooms = PreviewSamples.rooms
+                areaTabs = [.recommend]
+                followingItems = rooms.map {
+                    LiveFollowingItem(roomId: $0.roomId, uid: $0.uid ?? 1, name: $0.anchorName,
+                                      faceURL: $0.faceURL, link: nil)
+                }
+                return
+            }
+        #endif
         guard !isLoading else { return }
 
         let loadToken = UUID()

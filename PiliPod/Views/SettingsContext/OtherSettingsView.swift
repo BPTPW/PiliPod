@@ -32,6 +32,9 @@ struct OtherSettingsView: View {
             settings = SponsorBlockSettingsStore.load()
         }
         .onChange(of: settings) { _, newValue in
+            #if DEBUG
+                if PreviewSamples.isActive { return }
+            #endif
             var updated = newValue.clamped()
             SponsorBlockSettingsStore.ensureUserIDIfNeeded(for: &updated)
             settings = updated
@@ -39,3 +42,9 @@ struct OtherSettingsView: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { OtherSettingsView() }
+    }
+#endif

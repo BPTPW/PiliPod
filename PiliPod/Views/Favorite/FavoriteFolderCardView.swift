@@ -105,3 +105,9 @@ struct FavoriteFolderCover: View {
         .clipped()
     }
 }
+
+#if DEBUG
+    #Preview {
+        FavoriteFolderCardView(onOpenList: {}, onSelectFolder: { _ in }).padding()
+    }
+#endif

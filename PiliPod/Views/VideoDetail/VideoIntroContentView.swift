@@ -472,3 +472,37 @@ private struct CreatorFollowBadge: View {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    @Previewable @Namespace var namespace
+    @Previewable @State var expanded = true
+    let detail = PreviewSamples.detail
+    IntroTabContentView(
+        model: IntroTabDisplayModel(
+            aid: detail.aid, bvid: detail.bvid, ownerMid: detail.owner.mid, ownerFace: detail.owner.face,
+            ownerName: detail.owner.name, ownerFollowerCount: 123456, ownerArchiveCount: 89,
+            creators: detail.creators, creatorNicknameColors: [:], creatorFollowing: [1: true],
+            pendingCreatorFollows: [], fullSegmentBanner: nil, fullSegmentBannerCategoryRawValue: nil,
+            title: detail.title, viewCount: detail.stat.view, danmakuCount: detail.stat.danmaku,
+            pubdate: detail.pubdate, onlineTotal: "136", isExpanded: expanded,
+            introDescriptionText: AttributedString(detail.desc),
+            isLiked: true, isDisliked: false, isCoined: false, userCoinCount: 0,
+            isFavorited: true, isWatchLater: false, likeCount: detail.stat.like, coinCount: detail.stat.coin,
+            favoriteCount: detail.stat.favorite, shareCount: detail.stat.share,
+            isLikeLoading: false, isDislikeLoading: false, isCoinLoading: false,
+            isFavoriteRequesting: false, isWatchLaterRequesting: false,
+            currentPageCID: detail.cid, currentPageTitle: detail.title, videoPages: PreviewSamples.pages,
+            relatedIsLoading: false, relatedError: nil, relatedVideos: Array(PreviewSamples.videos.dropFirst())
+        ),
+        namespace: namespace, onOpenOwner: { _, _ in }, onLoadCreatorCard: { _ in },
+        onToggleFollow: { _ in true }, onToggleExpand: { expanded.toggle() },
+        onOpenIntroLink: { _ in .discarded }, onToggleLike: {},
+        onTripleLike: { .init(isLiked: true, isCoined: true, isFavorited: true) },
+        onToggleDislike: {}, onCoin1: {}, onCoin2: {}, onToggleFavorite: {},
+        onShare: {}, onShareWithTime: {}, onShareImage: {}, onLaterWatch: {},
+        onOpenPageDrawer: {}, onSelectPage: { _ in }, onStripDragStateChange: { _ in },
+        onOpenRelatedVideo: { _ in }
+    )
+}
+#endif

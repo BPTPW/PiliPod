@@ -220,3 +220,10 @@ private struct BufferSizeChoiceListView: View {
         showsHugeConfirmation = true
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var settings = AudioVideoSettings()
+        NavigationStack { AudioVideoSettingsView(settings: $settings) }
+    }
+#endif

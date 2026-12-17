@@ -10,7 +10,15 @@ struct AVPlayerSurfaceView: UIViewRepresentable {
     let player: PlaybackSession
 
     func makeUIView(context _: Context) -> AVPlayerSurfaceHostView {
-        AVPlayerSurfaceHostView(player: player)
+        let surface = AVPlayerSurfaceHostView(player: player)
+        #if DEBUG
+            if PreviewSamples.isActive {
+                surface.layer.contents = UIImage(named: "PreviewImageLight")?.cgImage
+                surface.layer.contentsGravity = .resizeAspectFill
+                surface.clipsToBounds = true
+            }
+        #endif
+        return surface
     }
 
     func updateUIView(_ uiView: AVPlayerSurfaceHostView, context _: Context) {
@@ -47,3 +55,9 @@ final class AVPlayerSurfaceHostView: UIView {
         player?.layoutAVPlayer(in: bounds)
     }
 }
+
+#if DEBUG
+    #Preview {
+        AVPlayerSurfaceView(player: PlaybackSession()).aspectRatio(16 / 9, contentMode: .fit)
+    }
+#endif

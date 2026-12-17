@@ -42,3 +42,9 @@ struct LoginImportView: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { LoginImportView(onImported: {}) }
+    }
+#endif

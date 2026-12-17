@@ -301,5 +301,5 @@ private struct JSONExportDocument: FileDocument {
 }
 
 #Preview {
-    AboutView()
+    NavigationStack { AboutView() }
 }

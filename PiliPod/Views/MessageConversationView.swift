@@ -264,6 +264,21 @@ struct MessageConversationView: View {
     }
 
     private func loadMessages() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                let lines = ["明天一起去拍日出吗？", "好呀！", "我带上相机和三脚架。", "那我们五点在海边见！"]
+                messages = lines.enumerated().map { index, text in
+                    var message = Bilibili_Im_Type_Msg()
+                    message.msgKey = UInt64(index + 1)
+                    message.senderUid = (1 ... 2).contains(index) ? currentMID : session.talkerID
+                    message.timestamp = 1_780_000_000 + UInt64(index * 30)
+                    message.content = text
+                    return ConversationMessage(message)
+                }
+                isLoading = false
+                return
+            }
+        #endif
         guard LoginSession.shared.isLogin else {
             isLoading = false
             errorMessage = "请先登录"
@@ -618,3 +633,9 @@ private struct MessageCardView: View {
             : String(format: "%02d:%02d", minutes, remaining)
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { MessageConversationView(session: PreviewSamples.sessions[0]) }
+    }
+#endif

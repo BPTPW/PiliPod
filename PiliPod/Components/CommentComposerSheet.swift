@@ -306,6 +306,24 @@ struct CommentComposerSheet: View {
 
     @MainActor
     private func loadEmotesIfNeeded() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                let items = (1 ... 12).map {
+                    ReplyEmoteItem(
+                        id: $0,
+                        packageID: 1,
+                        text: "[表情\($0)]",
+                        url: PreviewSamples.avatar,
+                        mtime: nil,
+                        type: nil,
+                        meta: nil
+                    )
+                }
+                emotePackages = [.init(id: 1, text: "常用", url: PreviewSamples.avatar,
+                                       meta: nil, emote: items, flags: nil)]
+                return
+            }
+        #endif
         guard emotePackages.isEmpty, !isLoadingEmotes else { return }
         isLoadingEmotes = true
         defer { isLoadingEmotes = false }
@@ -461,3 +479,13 @@ private struct CursorTextView: UIViewRepresentable {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        CommentComposerSheet(
+            aid: 1, titleText: "回复评论", placeholderText: "回复 @沿途放映室",
+            rootRpid: 1, parentRpid: 2, onDismiss: {},
+            onEmotePanelVisibilityChanged: { _ in }, onPosted: {}
+        )
+    }
+#endif

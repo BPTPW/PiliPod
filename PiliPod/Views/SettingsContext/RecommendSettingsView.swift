@@ -21,7 +21,16 @@ struct RecommendSettingsView: View {
             selectedSource = RecommendSettingsStore.loadSource()
         }
         .onChange(of: selectedSource) { _, newValue in
+            #if DEBUG
+                if PreviewSamples.isActive { return }
+            #endif
             RecommendSettingsStore.saveSource(newValue)
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { RecommendSettingsView() }
+    }
+#endif

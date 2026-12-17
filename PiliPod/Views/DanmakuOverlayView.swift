@@ -914,3 +914,14 @@ private extension Array {
         }; return low
     }
 }
+
+#if DEBUG
+    #Preview {
+        DanmakuOverlayView(
+            player: PlaybackSession(), elements: PreviewSamples.danmaku,
+            config: DanmakuEngineConfig(), isFullscreen: false
+        )
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .background(.black)
+    }
+#endif

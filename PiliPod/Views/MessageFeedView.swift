@@ -127,6 +127,38 @@ struct MessageFeedView: View {
     }
 
     private func load() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                let sample = #"""
+                {
+                    "id": 1, "user": {"mid": 1, "nickname": "沿途放映室", "avatar": "https://preview.invalid/avatar"},
+                    "item": {"title": "清晨五点的城市", "image": "https://preview.invalid/cover", "source_content": "这段日出太美了！"},
+                    "reply_time": 1780000000
+                }
+                """#
+                if let reply = try? JSONDecoder().decode(
+                    ReplyMessageFeedItem.self,
+                    from: Data(sample.utf8)
+                ) {
+                    replyItems = [reply]
+                    atItems = [.init(
+                        id: 2,
+                        user: reply.user,
+                        item: reply.item,
+                        atTime: reply.replyTime
+                    )]
+                    likeItems = [.init(
+                        id: 3,
+                        users: [reply.user],
+                        item: reply.item,
+                        counts: 18,
+                        likeTime: reply.replyTime
+                    )]
+                }
+                isLoading = false
+                return
+            }
+        #endif
         isLoading = true
         errorMessage = nil
         do {
@@ -295,3 +327,19 @@ private struct AvatarStack: View {
         .frame(width: 58, height: 58)
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { MessageFeedView(category: .reply) }
+    }
+
+    #Preview("收到喜欢") {
+        NavigationStack { MessageFeedView(category: .like) }
+    }
+#endif
+
+#if DEBUG
+    #Preview("提及") {
+        NavigationStack { MessageFeedView(category: .at) }
+    }
+#endif

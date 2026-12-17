@@ -96,3 +96,22 @@ struct VideoDetailScrollView<Content: View>: View {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    @Previewable @State var fraction: CGFloat = 0
+    VStack(spacing: 0) {
+        Image("PreviewImageLight").resizable().scaledToFill()
+            .frame(height: 220 - fraction * 120).clipped()
+        VideoDetailScrollView {
+            LazyVStack {
+                ForEach(0..<6) { _ in
+                    ForEach(PreviewSamples.comments) { CommentCardView(comment: $0) }
+                }
+            }
+            .padding()
+        }
+        .environment(\.videoDetailScrollLayout, .init(range: 120, fraction: $fraction, isActive: true))
+    }
+}
+#endif

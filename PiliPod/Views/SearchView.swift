@@ -153,6 +153,24 @@ struct SearchView: View {
             }
         }
         .task {
+            #if DEBUG
+                if PreviewSamples.isActive {
+                    trendingItems = PreviewSamples.titles.enumerated().map { index, title in
+                        SearchTrendingItem(position: index + 1, keyword: title, showName: title,
+                                           wordType: nil, icon: nil, hotID: nil)
+                    }
+                    recommendItems = ["摄影", "旅行日记", "城市漫步", "日出"].map {
+                        SearchRecommendItem(
+                            rawID: nil,
+                            position: nil,
+                            keyword: $0,
+                            showName: $0,
+                            recommendReason: nil
+                        )
+                    }
+                    return
+                }
+            #endif
             await loadDiscovery()
         }
         .onChange(of: searchText) { newValue in

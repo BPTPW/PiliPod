@@ -239,3 +239,10 @@ private struct AppDanmakuSettingsView: View {
         .padding(.vertical, 4)
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var config = DanmakuEngineConfig()
+        NavigationStack { AppDanmakuSettingsView(config: $config) }
+    }
+#endif

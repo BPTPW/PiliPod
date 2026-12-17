@@ -123,3 +123,9 @@ struct FavoriteVideoListView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview {
+    NavigationStack { FavoriteVideoListView(folder: PreviewSamples.folders[1]) }
+}
+#endif

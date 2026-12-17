@@ -130,9 +130,18 @@ private struct StandardLevelIcon: View {
         return masks.enumerated().map { digit, mask in
             Path { path in
                 if digit == 1 {
-                    path.addRoundedRect(in: CGRect(x: 44, y: 0, width: 114, height: 68), cornerSize: radius)
-                    path.addRoundedRect(in: CGRect(x: 90, y: 0, width: 68, height: 360), cornerSize: radius)
-                    path.addRoundedRect(in: CGRect(x: 44, y: 292, width: 160, height: 68), cornerSize: radius)
+                    path.addRoundedRect(
+                        in: CGRect(x: 44, y: 0, width: 114, height: 68),
+                        cornerSize: radius
+                    )
+                    path.addRoundedRect(
+                        in: CGRect(x: 90, y: 0, width: 68, height: 360),
+                        cornerSize: radius
+                    )
+                    path.addRoundedRect(
+                        in: CGRect(x: 44, y: 292, width: 160, height: 68),
+                        cornerSize: radius
+                    )
                 } else {
                     for (index, rect) in segments.enumerated() where mask & (0x40 >> index) != 0 {
                         path.addRoundedRect(in: rect, cornerSize: radius)
@@ -142,3 +151,16 @@ private struct StandardLevelIcon: View {
         }
     }()
 }
+
+#if DEBUG
+    #Preview {
+        VStack(spacing: 16) {
+            ForEach(0 ... 6, id: \.self) { level in
+                HStack {
+                    UserLevelBadge(level: level)
+                    UserLevelBadge(level: level, isComment: true)
+                }
+            }
+        }
+    }
+#endif

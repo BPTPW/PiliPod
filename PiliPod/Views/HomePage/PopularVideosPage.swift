@@ -74,6 +74,13 @@ private final class PopularVideosViewModel: ObservableObject {
     }
 
     func refresh() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                videos = PreviewSamples.videos
+                hasMore = false
+                return
+            }
+        #endif
         guard !isLoading else { return }
 
         isLoading = true

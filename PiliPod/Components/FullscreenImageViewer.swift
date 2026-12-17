@@ -267,3 +267,9 @@ struct FullscreenImageViewer: View {
         }
     }
 #endif
+
+#if DEBUG
+    #Preview {
+        FullscreenImageViewer(imageURL: PreviewSamples.cover, onDismiss: {})
+    }
+#endif

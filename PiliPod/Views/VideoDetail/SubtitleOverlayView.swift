@@ -49,3 +49,23 @@ struct SubtitleOverlayView: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        Image("PreviewImageDark")
+            .resizable()
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay(alignment: .bottom) {
+                SubtitleOverlayView(
+                    cues: [.init(
+                        id: 1,
+                        start: 0,
+                        end: 5,
+                        text: "第一缕阳光穿过云层。\nThe first light breaks through."
+                    )],
+                    currentTime: 2, controlsVisible: false, isFullscreen: false,
+                    settings: SubtitleSettings()
+                )
+            }
+    }
+#endif

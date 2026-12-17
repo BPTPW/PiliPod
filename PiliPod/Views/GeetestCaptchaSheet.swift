@@ -20,14 +20,27 @@ struct GeetestCaptchaSheet: View {
     let onSuccess: (GeetestValidateResult) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var captcha: some View {
+        GeetestWebView(gt: gt, challenge: challenge) { result in
+            onSuccess(result)
+            dismiss()
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            GeetestWebView(
-                gt: gt,
-                challenge: challenge
-            ) { result in
-                onSuccess(result)
-                dismiss()
+            Group {
+                #if DEBUG
+                    if PreviewSamples.isActive {
+                        Image(systemName: "checkmark.shield")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        captcha
+                    }
+                #else
+                    captcha
+                #endif
             }
             .navigationTitle("人机验证")
         }
@@ -176,3 +189,9 @@ private struct GeetestWebView: UIViewRepresentable {
         }
     }
 }
+
+#if DEBUG
+    #Preview("验证页外观") {
+        GeetestCaptchaSheet(gt: "", challenge: "", onSuccess: { _ in })
+    }
+#endif

@@ -125,3 +125,28 @@ private struct ChatBubbleShape: Shape {
         return path
     }
 }
+
+#if DEBUG
+    #Preview {
+        VStack(spacing: 4) {
+            ChatBubble(
+                message: "明天一起去拍日出吗？",
+                side: .left,
+                backgroundColor: .gray.opacity(0.2),
+                foregroundColor: .primary
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ChatBubble(
+                message: "好呀！",
+                hasNextMessage: true,
+                backgroundColor: .blue,
+                foregroundColor: .white
+            )
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            ChatBubble(message: "我会带上相机和三脚架，我们五点在海边见。", hasPreviousMessage: true,
+                       backgroundColor: .blue, foregroundColor: .white)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding()
+    }
+#endif

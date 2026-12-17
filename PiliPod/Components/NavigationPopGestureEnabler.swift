@@ -119,3 +119,15 @@ import SwiftUI
         var body: some View { EmptyView() }
     }
 #endif
+
+#if DEBUG
+    #Preview("边缘滑动返回") {
+        NavigationStack {
+            NavigationLink("设置") {
+                SettingsView()
+                    .navigationBarBackButtonHidden()
+                    .background(NavigationPopGestureEnabler())
+            }
+        }
+    }
+#endif

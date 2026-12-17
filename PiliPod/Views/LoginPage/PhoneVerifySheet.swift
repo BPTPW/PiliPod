@@ -88,3 +88,10 @@ struct PhoneVerifySheet: View {
         onSubmitCode: { code in print("Submit code: \(code)") }
     )
 }
+
+#if DEBUG
+    #Preview("验证失败") {
+        PhoneVerifySheet(phoneText: "139*****999", isLoading: false, errorMessage: "验证码错误",
+                         onSendCode: {}, onSubmitCode: { _ in })
+    }
+#endif

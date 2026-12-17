@@ -69,6 +69,9 @@ struct LivePlayerView: View {
                     if let streamURL {
                         AVPlayerSurfaceView(player: player)
                             .task(id: streamURL.absoluteString) {
+                                #if DEBUG
+                                    if PreviewSamples.isActive { return }
+                                #endif
                                 player.play(videoURL: streamURL, startup: startup)
                             }
                     } else {
@@ -276,5 +279,16 @@ struct LivePlayerView: View {
         func setVolume(_ value: Double) {
             _ = value
         }
+    }
+#endif
+
+#if DEBUG
+    #Preview("直播画面") {
+        LivePlayerView(
+            roomId: "1", streamURL: PreviewSamples.stream.videoURL, statusText: "",
+            player: PlaybackSession(), isFullscreen: false, aspectRatio: 16 / 9,
+            safeAreaInsets: .init()
+        )
+        .aspectRatio(16 / 9, contentMode: .fit)
     }
 #endif

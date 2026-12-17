@@ -523,3 +523,18 @@ private struct SafariView: UIViewControllerRepresentable {
         -> SFSafariViewController { SFSafariViewController(url: url) }
     func updateUIViewController(_: SFSafariViewController, context _: Context) {}
 }
+
+#if DEBUG
+    #Preview {
+        ScrollView {
+            ForEach(PreviewSamples.dynamics) { item in
+                DynamicCardView(
+                    item: item, onVideoTap: { _ in }, onLiveTap: { _ in },
+                    onAuthorTap: { _ in }, onCommentTap: { _ in }
+                )
+            }
+            .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+#endif

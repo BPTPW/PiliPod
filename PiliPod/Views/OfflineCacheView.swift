@@ -61,13 +61,20 @@ struct OfflineCacheView: View {
     @State private var toastMessage: String?
     @Namespace private var videoNamespace
 
+    private var displayedItems: [OfflineCacheItem] {
+        #if DEBUG
+            if PreviewSamples.isActive { return PreviewSamples.cacheItems }
+        #endif
+        return cacheManager.sortedItems
+    }
+
     var body: some View {
         List {
-            if cacheManager.sortedItems.isEmpty {
+            if displayedItems.isEmpty {
                 emptyState
                     .offlineCacheListRow()
             } else {
-                ForEach(cacheManager.sortedItems) { item in
+                ForEach(displayedItems) { item in
                     OfflineCacheCardView(
                         item: item,
                         namespace: videoNamespace,
@@ -126,7 +133,7 @@ struct OfflineCacheView: View {
                     Button("选择") {
                         isSelectionMode = true
                     }
-                    .disabled(cacheManager.sortedItems.isEmpty)
+                    .disabled(displayedItems.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -451,6 +458,9 @@ struct OfflineCacheView: View {
             return
         }
 
+        #if DEBUG
+            if PreviewSamples.isActive { return }
+        #endif
         switch item.status {
         case .completed:
             selectedVideo = VideoItem(
@@ -936,3 +946,44 @@ private extension View {
         }
     }
 }
+
+#if DEBUG
+    extension PreviewSamples {
+        static let cacheItems = videos.prefix(3).map { video in
+            OfflineCacheItem(
+                id: UUID(), bvid: video.bvid, aid: 1, cid: video.cid ?? 1,
+                title: video.title, cover: video.cover, uploader: video.uploader,
+                duration: video.duration,
+                qualityCode: 80, qualityLabel: "1080P", videoCodec: "AVC", audioCodec: "AAC",
+                totalBytes: 100_000_000, downloadedBytes: 42_000_000, fileSizeBytes: 42_000_000,
+                speedBytesPerSecond: video.cid == 1 ? 1_500_000 : 0,
+                status: video.cid == 1 ? .downloading : .paused, errorMessage: nil,
+                relativeDirectory: "", createdAt: .now, updatedAt: .now
+            )
+        }
+    }
+
+    #Preview("缓存任务") {
+        @Previewable @Namespace var namespace
+        VStack {
+            ForEach(PreviewSamples.cacheItems) { item in
+                OfflineCacheCardView(
+                    item: item, namespace: namespace, isSelectionMode: true,
+                    isSelected: item.cid == 2,
+                    onTap: {}, onDelete: {}, onSelect: {}
+                )
+            }
+        }
+        .padding()
+    }
+
+    #Preview("导出进度") {
+        ExportProgressSheet(
+            progress: 0.42,
+            stage: "正在导出",
+            currentStep: 2,
+            totalSteps: 4,
+            onCancel: {}
+        )
+    }
+#endif

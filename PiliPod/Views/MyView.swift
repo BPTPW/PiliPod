@@ -58,6 +58,9 @@ struct MyView: View {
                 LoginPageView()
             }
             .onReceive(loginSession.$isLogin) { isLogin in
+                #if DEBUG
+                    if PreviewSamples.isActive { return }
+                #endif
                 if isLogin {
                     Task {
                         await viewModel.loadUser()

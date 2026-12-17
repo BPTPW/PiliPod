@@ -102,6 +102,16 @@ struct CacheManagementView: View {
 
     @MainActor
     private func refreshSummary() async {
+        #if DEBUG
+        if PreviewSamples.isActive {
+            summary = CacheStorageSummary(
+                urlCacheDiskUsage: 36_000_000, urlCacheDiskCapacity: 160_000_000,
+                cachesDirectorySize: 128_000_000, temporaryDirectorySize: 6_000_000,
+                offlineCacheSize: 2_560_000_000
+            )
+            return
+        }
+        #endif
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -114,6 +124,12 @@ struct CacheManagementView: View {
 
     @MainActor
     private func clearCaches() async {
+        #if DEBUG
+        if PreviewSamples.isActive {
+            summary = .empty
+            return
+        }
+        #endif
         guard !isClearing else { return }
         isClearing = true
         defer { isClearing = false }

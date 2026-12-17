@@ -96,6 +96,13 @@ struct LandscapeSystemStatusView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
+            #if DEBUG
+                if PreviewSamples.isActive {
+                    batteryStatus = BatteryStatus(level: 76, isCharging: true)
+                    networkStatus = .wifi
+                    return
+                }
+            #endif
             updateBatteryStatus()
             startNetworkMonitoring()
         }
@@ -216,3 +223,9 @@ struct LandscapeSystemStatusView: View {
         #endif
     }
 }
+
+#if DEBUG
+    #Preview {
+        LandscapeSystemStatusView().padding().background(.black)
+    }
+#endif

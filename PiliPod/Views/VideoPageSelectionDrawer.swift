@@ -125,3 +125,15 @@ struct VideoPageSelectionDrawer: View {
         return URL(string: raw)
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var cid = 2
+        VideoPageSelectionDrawer(
+            pages: PreviewSamples.pages,
+            currentCID: cid,
+            onClose: {},
+            onSelect: { cid = $0.cid }
+        )
+    }
+#endif

@@ -456,6 +456,9 @@ struct VideoDetailPage: View {
                                 handleSponsorSegmentPlayback(currentTime: currentTime, player: player)
                             },
                             onPreloadDanmakuBoundary: { currentTime in
+                                #if DEBUG
+                                if PreviewSamples.isActive { return }
+                                #endif
                                 Task {
                                     await bindableViewModel.preloadDanmakuIfNeeded(currentTime: currentTime)
                                 }
@@ -835,6 +838,22 @@ struct VideoDetailPage: View {
             applyDefaultSubtitleSelectionIfNeeded()
         }
         .task {
+            #if DEBUG
+            if PreviewSamples.isActive {
+                bindableViewModel.videoDetail = PreviewSamples.detail
+                bindableViewModel.aid = PreviewSamples.detail.aid
+                bindableViewModel.cid = PreviewSamples.detail.cid
+                bindableViewModel.videoPages = PreviewSamples.pages
+                bindableViewModel.dashStream = PreviewSamples.stream
+                bindableViewModel.selectedQualityCode = 80
+                bindableViewModel.relatedVideos = Array(PreviewSamples.videos.dropFirst())
+                bindableViewModel.danmakuElements = PreviewSamples.danmaku
+                bindableViewModel.skipSegments = PreviewSamples.skipSegments
+                cachedIntroDescriptionText = AttributedString(PreviewSamples.detail.desc)
+                onlineTotal = "136"
+                return
+            }
+            #endif
             sponsorBlockSettings = SponsorBlockSettingsStore.load()
             sponsorSegmentVotes = [:]
             sponsorSegmentCategoryOverrides = [:]
@@ -1331,6 +1350,9 @@ struct VideoDetailPage: View {
                         )
                     },
                     onLoadCreatorCard: { mid in
+                        #if DEBUG
+                        if PreviewSamples.isActive { return }
+                        #endif
                         await viewModel.loadCreatorCard(mid: mid)
                     },
                     onToggleFollow: { mid in
@@ -1593,6 +1615,9 @@ struct VideoDetailPage: View {
     }
 
     private func ensureSponsorSegmentsLoadedIfNeeded() {
+        #if DEBUG
+        if PreviewSamples.isActive { return }
+        #endif
         guard sponsorBlockSettings.isEnabled else { return }
         guard viewModel.skipSegments.isEmpty else { return }
         guard !viewModel.skipSegmentsIsLoading else { return }
@@ -4667,30 +4692,58 @@ private struct ActivityShareSheet: UIViewControllerRepresentable {
 }
 #endif
 
-#Preview {
-    struct PreviewWrapper: View {
-        @Namespace private var ns
-
-        var body: some View {
-            VideoDetailPage(
-                video: VideoItem(
-                    bvid: "BV1WsD1BhEvt",
-                    cid: 37424204720,
-                    cover: "https://picsum.photos/800/450",
-                    title: "七里香 格温",
-                    playCount: "12.9万",
-                    danmakuCount: "345",
-                    uploader: "还有下次的叭",
-                    duration: 325,
-                    progressSeconds: nil,
-                    publishTimeText: "2026-05-25",
-                    bottomRcmdReasonText: nil
-                ),
-                namespace: ns,
-                onBack: {}
-            )
-        }
-    }
-
-    return PreviewWrapper()
+#if DEBUG
+#Preview("视频详情") {
+    @Previewable @Namespace var namespace
+    VideoDetailPage(video: PreviewSamples.videos[0], namespace: namespace, onBack: {})
 }
+
+#Preview("弹幕设置") {
+    @Previewable @State var config = DanmakuEngineConfig()
+    @Previewable @State var enabled = true
+    DanmakuSettingsSheet(config: $config, isDanmakuEnabled: $enabled, onClose: {})
+}
+#endif
+
+#if DEBUG
+#Preview("弹幕和收藏夹列表项") {
+    List {
+        ForEach(PreviewSamples.danmaku, id: \.id) { DanmakuListRow(element: $0, isOwn: $0.id == 1) }
+        ForEach(PreviewSamples.folders) { FavoriteFolderRow(folder: $0, isSelected: $0.id == 1, onToggle: {}) }
+    }
+}
+
+#Preview("播放信息") {
+    DashStreamInfoSheet(stream: PreviewSamples.stream, player: nil,
+                        playerSnapshot: PlayerUIPlaybackSnapshot(), selectedQualityCode: 80)
+}
+#endif
+
+#if DEBUG
+#Preview("加载和进度") {
+    Color.black.aspectRatio(16 / 9, contentMode: .fit)
+        .overlay { PlayerLoadingOverlay(isVisible: true, speedBytesPerSecond: 1_230_000) }
+        .overlay(alignment: .bottom) {
+            ReadOnlyVideoProgressBar(currentTime: 140, duration: 620, bufferedUntil: 280, segments: PreviewSamples.segments)
+        }
+}
+
+#Preview("选择收藏夹") {
+    @Previewable @State var selection: Set<Int64> = [1]
+    FavoriteFolderSheet(
+        folders: .constant(PreviewSamples.folders), selectedIds: $selection,
+        initiallySelectedIds: .constant([1]), isLoading: .constant(false),
+        onDismiss: {}, onConfirm: {}, onLoad: {}
+    )
+}
+#endif
+
+#if DEBUG
+#Preview("全屏弹幕设置") {
+    @Previewable @State var config = DanmakuEngineConfig()
+    @Previewable @State var enabled = true
+    DanmakuSettingsPanel(config: $config, isDanmakuEnabled: $enabled, onClose: {})
+        .padding()
+        .background(.black)
+}
+#endif

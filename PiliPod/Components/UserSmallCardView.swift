@@ -128,18 +128,20 @@ struct UserSmallCardView: View {
     }
 }
 
-#Preview {
-    ScrollView {
-        UserSmallCardView(
-            user: SearchUserLargeCardUser(
-                id: "user-1",
-                name: "影视飓风",
-                avatarURL: "https://i2.hdslb.com/bfs/face/member/noface.jpg",
-                followerCount: 8_214_500,
-                videoCount: 327
+#if DEBUG
+    #Preview {
+        ScrollView {
+            UserSmallCardView(
+                user: SearchUserLargeCardUser(
+                    id: "user-1",
+                    name: "影视飓风",
+                    avatarURL: PreviewSamples.avatar,
+                    followerCount: 8_214_500,
+                    videoCount: 327
+                )
             )
-        )
-        .padding(16)
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
     }
-    .background(Color(.systemGroupedBackground))
-}
+#endif

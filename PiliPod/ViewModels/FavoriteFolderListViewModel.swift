@@ -13,6 +13,14 @@ final class FavoriteFolderListViewModel: ObservableObject {
     private var currentPage = 1
 
     func refresh() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                folders = PreviewSamples.folders
+                totalCount = folders.count
+                hasMore = false
+                return
+            }
+        #endif
         guard !isLoading else { return }
         guard let mid = Self.currentUserMid() else {
             folders = []

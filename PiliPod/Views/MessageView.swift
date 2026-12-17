@@ -140,6 +140,12 @@ struct MessageView: View {
     }
 
     private func loadPrivateSessions() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                privateSessions = PreviewSamples.sessions
+                return
+            }
+        #endif
         guard LoginSession.shared.isLogin else {
             privateSessions = []
             privateSessionError = nil
@@ -251,5 +257,5 @@ private extension View {
 }
 
 #Preview {
-    MessageView(viewModel: HomeViewModel())
+    NavigationStack { MessageView(viewModel: HomeViewModel()) }
 }

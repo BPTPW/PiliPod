@@ -179,38 +179,40 @@ struct SearchUserLargeCardVideo: Identifiable, Hashable {
     let publishTimeText: String
 }
 
-#Preview {
-    ScrollView {
-        UserLargeCardView(
-            user: SearchUserLargeCardUser(
-                id: "user-1",
-                name: "影视飓风",
-                avatarURL: "https://i2.hdslb.com/bfs/face/member/noface.jpg",
-                followerCount: 8_214_500,
-                videoCount: 327
-            ),
-            videos: [
-                SearchUserLargeCardVideo(
-                    id: "video-1",
-                    coverURL: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
-                    title: "我们测试了新相机的极限画质，它到底值不值得买？",
-                    publishTimeText: "2026-06-01"
+#if DEBUG
+    #Preview {
+        ScrollView {
+            UserLargeCardView(
+                user: SearchUserLargeCardUser(
+                    id: "user-1",
+                    name: "影视飓风",
+                    avatarURL: PreviewSamples.avatar,
+                    followerCount: 8_214_500,
+                    videoCount: 327
                 ),
-                SearchUserLargeCardVideo(
-                    id: "video-2",
-                    coverURL: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
-                    title: "用一周时间重拍经典镜头，看看电影感到底从哪里来",
-                    publishTimeText: "2026-05-27"
-                ),
-                SearchUserLargeCardVideo(
-                    id: "video-3",
-                    coverURL: "https://i2.hdslb.com/bfs/archive/e8eaf7459a5d008e9142e75b5798798f10dfbc16.jpg@672w_378h_1c.webp",
-                    title: "一次讲清楚 4K、6K 和 8K 在真实拍摄里的区别",
-                    publishTimeText: "2026-05-19"
-                ),
-            ]
-        )
-        .padding(16)
+                videos: [
+                    SearchUserLargeCardVideo(
+                        id: "video-1",
+                        coverURL: PreviewSamples.cover,
+                        title: "我们测试了新相机的极限画质，它到底值不值得买？",
+                        publishTimeText: "2026-06-01"
+                    ),
+                    SearchUserLargeCardVideo(
+                        id: "video-2",
+                        coverURL: PreviewSamples.cover,
+                        title: "用一周时间重拍经典镜头，看看电影感到底从哪里来",
+                        publishTimeText: "2026-05-27"
+                    ),
+                    SearchUserLargeCardVideo(
+                        id: "video-3",
+                        coverURL: PreviewSamples.cover,
+                        title: "一次讲清楚 4K、6K 和 8K 在真实拍摄里的区别",
+                        publishTimeText: "2026-05-19"
+                    ),
+                ]
+            )
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
     }
-    .background(Color(.systemGroupedBackground))
-}
+#endif

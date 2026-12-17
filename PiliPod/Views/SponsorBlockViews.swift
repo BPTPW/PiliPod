@@ -383,3 +383,30 @@ func formatSegmentTimeWithMilliseconds(_ seconds: TimeInterval) -> String {
 
     return String(format: "%02d:%02d.%03d", minutes, remainingSeconds, milliseconds)
 }
+
+#if DEBUG
+    #Preview("提交片段") {
+        @Previewable @State var segments = [VideoDetailPage.SponsorBlockDraftSegment(
+            start: 32,
+            end: 65
+        )]
+        SponsorBlockSubmitDrawer(
+            segments: $segments, errorText: nil, isSubmitting: false, currentPlayerTime: 42,
+            videoDuration: 620,
+            onClose: {}, onSubmit: {}, onSetStartToCurrent: { _ in }, onSetEndToCurrent: { _ in },
+            onSetStartToBoundary: { _ in }, onSetEndToBoundary: { _ in }, onPreview: { _ in },
+            onDelete: { id in segments.removeAll { $0.id == id } },
+            onAddSegment: { segments.append(.init()) }
+        )
+    }
+
+    #Preview("片段列表") {
+        NavigationStack {
+            SponsorBlockSegmentsSheet(
+                segments: PreviewSamples.skipSegments, settings: SponsorBlockSettings(),
+                categoryOverrides: [:], voteSelections: [:], onVote: { _, _ in },
+                onChangeCategory: { _, _ in }, onSkipToSegmentEnd: { _ in }
+            )
+        }
+    }
+#endif

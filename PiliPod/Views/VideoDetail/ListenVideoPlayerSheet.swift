@@ -672,3 +672,14 @@ private struct MarqueeTitle: View {
         .accessibilityLabel(text)
     }
 }
+
+#if DEBUG
+    #Preview {
+        ListenVideoPlayerSheet(
+            player: PlaybackSession(), coverURL: URL(string: PreviewSamples.cover),
+            title: PreviewSamples.titles[0], artist: PreviewSamples.author,
+            segments: PreviewSamples.segments,
+            onDismiss: {}, onTogglePlayPause: {}, onSeek: { _ in }
+        )
+    }
+#endif

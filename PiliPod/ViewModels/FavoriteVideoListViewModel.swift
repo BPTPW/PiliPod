@@ -50,6 +50,13 @@ final class FavoriteVideoListViewModel: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                videos = PreviewSamples.videos
+                hasMore = false
+                return
+            }
+        #endif
         guard force || !hasLoadedOnce else { return }
         // 切换排序/搜索时取消不了旧请求，用序号丢弃过期结果
         guard !isLoading || force else { return }

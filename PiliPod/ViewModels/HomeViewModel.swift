@@ -72,6 +72,12 @@ class HomeViewModel {
     private var appNextIdx: Int = 0
 
     func refreshDefaultSearchIfNeeded() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                defaultSearch = .init(showName: "城市摄影", name: "城市摄影")
+                return
+            }
+        #endif
         guard !isLoadingDefaultSearch else { return }
         if let lastRequest = lastDefaultSearchRequestAt,
            Date().timeIntervalSince(lastRequest) < 2 * 60
@@ -94,6 +100,12 @@ class HomeViewModel {
     }
 
     func loadUserIfNeeded() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                userFace = PreviewSamples.avatar
+                return
+            }
+        #endif
         guard LoginSession.shared.isLogin else { return }
 
         do {
@@ -106,6 +118,15 @@ class HomeViewModel {
     }
 
     func loadUnreadMessageCount(force: Bool = false) async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                unreadReplyCount = 3
+                unreadAtCount = 1
+                unreadLikeCount = 12
+                unreadMessageCount = 16
+                return
+            }
+        #endif
         guard LoginSession.shared.isLogin else {
             unreadMessageCount = 0
             unreadReplyCount = 0
@@ -148,6 +169,15 @@ class HomeViewModel {
     // MARK: - 统一推荐入口
 
     func loadInitialVideos() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                feedCards = PreviewSamples.videos.map(FeedCardItem.video)
+                feedCards.insert(.live(PreviewSamples.rooms[0]), at: 1)
+                sections = [VideoSection(title: nil, videos: PreviewSamples.videos)]
+                hasLoaded = true
+                return
+            }
+        #endif
         if isLoading || hasLoaded { return }
 
         isLoading = true
@@ -160,6 +190,9 @@ class HomeViewModel {
     }
 
     func refreshVideos() async {
+        #if DEBUG
+            if PreviewSamples.isActive { return }
+        #endif
         if isLoading { return }
 
         let latestMode = RecommendSettingsStore.loadSource()
@@ -214,6 +247,9 @@ class HomeViewModel {
     }
 
     func loadMoreVideos() async {
+        #if DEBUG
+            if PreviewSamples.isActive { return }
+        #endif
         if isLoading { return }
 
         isLoading = true

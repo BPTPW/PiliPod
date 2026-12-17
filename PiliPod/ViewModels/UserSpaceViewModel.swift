@@ -25,6 +25,27 @@ final class UserSpaceViewModel: ObservableObject {
     private var dynamicOffset: String?
 
     func load(mid: Int, fromViewAid: Int?) async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                let card = UserSpaceCard(
+                    levelInfo: .init(currentLevel: 6), vip: .init(vipStatus: 1), mid: String(mid),
+                    name: PreviewSamples.author, face: PreviewSamples.avatar, fans: 123_456,
+                    attention: 56, sign: "记录日常与旅途", likes: .init(likeNum: 987_654),
+                    relation: nil, spaceTag: nil
+                )
+                data = .init(
+                    defaultTab: nil,
+                    card: card,
+                    images: .init(imgURL: PreviewSamples.cover),
+                    live: nil
+                )
+                archiveVideos = PreviewSamples.videos
+                archiveHasMore = false
+                dynamicItems = PreviewSamples.dynamics
+                dynamicHasMore = false
+                return
+            }
+        #endif
         guard !isLoading else { return }
         if loadedMid == mid, data != nil {
             return

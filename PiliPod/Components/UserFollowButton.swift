@@ -49,6 +49,12 @@ struct UserFollowButton: View {
             }
         }
         .task(id: mid) {
+            #if DEBUG
+                if PreviewSamples.isActive {
+                    isStateLoading = false
+                    return
+                }
+            #endif
             guard shouldAutoLoadState else { return }
             await loadFollowState()
         }
@@ -70,6 +76,12 @@ struct UserFollowButton: View {
 
     @MainActor
     private func toggleFollow() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                isFollowing.toggle()
+                return
+            }
+        #endif
         let wasFollowing = isFollowing
         let act = wasFollowing ? 2 : 1
 
@@ -86,3 +98,12 @@ struct UserFollowButton: View {
         isRequesting = false
     }
 }
+
+#if DEBUG
+    #Preview {
+        HStack {
+            UserFollowButton(mid: 1, initialIsFollowing: false, shouldAutoLoadState: false)
+            UserFollowButton(mid: 2, initialIsFollowing: true, shouldAutoLoadState: false)
+        }
+    }
+#endif

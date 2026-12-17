@@ -123,11 +123,25 @@ struct PlaybackCDNRouteSettingsView: View {
             probeTask = nil
         }
         .onAppear {
+            #if DEBUG
+                if PreviewSamples.isActive {
+                    results = [
+                        .ali: .init(route: .ali, elapsedMilliseconds: 32, httpStatusCode: 206,
+                                    didSucceed: true, mode: .realPlaybackURL),
+                        .cos: .init(route: .cos, elapsedMilliseconds: nil, httpStatusCode: 403,
+                                    didSucceed: false, mode: .hostConnectivityReference),
+                    ]
+                    return
+                }
+            #endif
             autoTestRecord = PlaybackCDNAutoTestStore.load()
         }
     }
 
     private func startProbe() {
+        #if DEBUG
+            if PreviewSamples.isActive { return }
+        #endif
         guard probeTask == nil else { return }
         let playbackURLs = PlaybackCDNProbeURLStore.shared.currentURLs()
         probeTask = Task {
@@ -218,3 +232,13 @@ private struct PlaybackCDNAutoTestRecordView: View {
         return .red
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var route = PlaybackCDNRoute.automatic
+        @Previewable @State var validity = CDNConnectivityTestValidity.hour1
+        NavigationStack {
+            PlaybackCDNRouteSettingsView(selection: $route, testValidity: $validity)
+        }
+    }
+#endif

@@ -16,6 +16,12 @@ final class WatchLaterViewModel: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                videos = PreviewSamples.videos
+                return
+            }
+        #endif
         guard force || !hasLoadedOnce, !isLoading else { return }
         isLoading = true
         errorMessage = nil

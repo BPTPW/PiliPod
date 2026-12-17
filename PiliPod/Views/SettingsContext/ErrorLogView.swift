@@ -7,6 +7,13 @@ struct ErrorLogView: View {
     @ObservedObject private var errorLog = ErrorLogService.shared
     @State private var showingClearConfirmation = false
 
+    private var displayedEntries: [ErrorLogEntry] {
+        #if DEBUG
+            if PreviewSamples.isActive { return [PreviewSamples.errorEntry] }
+        #endif
+        return errorLog.entries
+    }
+
     var body: some View {
         List {
             Section {
@@ -21,7 +28,7 @@ struct ErrorLogView: View {
                 }
             }
 
-            if errorLog.entries.isEmpty {
+            if displayedEntries.isEmpty {
                 Section {
                     ContentUnavailableView(
                         "暂无错误记录",
@@ -33,7 +40,7 @@ struct ErrorLogView: View {
                 }
             } else {
                 Section("错误日志") {
-                    ForEach(errorLog.entries) { entry in
+                    ForEach(displayedEntries) { entry in
                         NavigationLink {
                             ErrorLogDetailView(entry: entry)
                         } label: {
@@ -62,7 +69,7 @@ struct ErrorLogView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("清空", role: .destructive) { showingClearConfirmation = true }
-                    .disabled(errorLog.entries.isEmpty)
+                    .disabled(displayedEntries.isEmpty)
             }
         }
         .confirmationDialog(
@@ -110,3 +117,22 @@ private struct ErrorLogDetailView: View {
         }
     }
 }
+
+#if DEBUG
+    extension PreviewSamples {
+        static let errorEntry = ErrorLogEntry(
+            context: "视频加载", message: "请求超时", details: "无法获取视频信息",
+            domain: NSURLErrorDomain, code: -1001, source: "VideoDetail"
+        )
+    }
+
+    #Preview {
+        NavigationStack { ErrorLogView() }
+    }
+
+    #Preview("详情") {
+        NavigationStack {
+            ErrorLogDetailView(entry: PreviewSamples.errorEntry)
+        }
+    }
+#endif

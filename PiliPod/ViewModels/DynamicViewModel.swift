@@ -11,6 +11,13 @@ final class DynamicViewModel: ObservableObject {
     private var offset: String?
 
     func refresh() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                items = PreviewSamples.dynamics
+                hasMore = false
+                return
+            }
+        #endif
         guard !isLoading else { return }
         isLoading = true
         errorMessage = nil

@@ -131,3 +131,10 @@ struct SubtitleBackgroundModifier: ViewModifier {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var settings = SubtitleSettings()
+        NavigationStack { SubtitleSettingsView(settings: $settings) }
+    }
+#endif

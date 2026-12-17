@@ -104,3 +104,12 @@ struct VideoDetailTabPanGesture: UIGestureRecognizerRepresentable {
         }
     }
 }
+
+#if DEBUG
+    #Preview("简介与评论滑动切换") {
+        @Previewable @Namespace var namespace
+        NavigationStack {
+            VideoDetailPage(video: PreviewSamples.videos[0], namespace: namespace, onBack: {})
+        }
+    }
+#endif

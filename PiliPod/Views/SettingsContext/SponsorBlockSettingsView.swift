@@ -221,12 +221,24 @@ private struct SponsorBlockSettingsView: View {
 
     @MainActor
     private func refreshServerStatus() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                serverStatus = .healthy
+                return
+            }
+        #endif
         serverStatus = .loading
         serverStatus = await SponsorBlockAPI.fetchStatus()
     }
 
     @MainActor
     private func refreshUserInfoIfNeeded() async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                userInfo = .init(minutesSaved: 125.5, segmentCount: 16, viewCount: 3280)
+                return
+            }
+        #endif
         guard let userID = settings.userID, !userID.isEmpty else {
             userInfo = nil
             userInfoErrorText = "暂无用户ID"
@@ -286,3 +298,10 @@ private struct SponsorBlockCategoryBehaviorRow: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var settings = SponsorBlockSettings()
+        NavigationStack { SponsorBlockSettingsView(settings: $settings) }
+    }
+#endif

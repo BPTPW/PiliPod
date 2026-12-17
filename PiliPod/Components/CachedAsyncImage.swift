@@ -80,6 +80,12 @@ enum CachedAsyncImageError: Error {
         }
 
         func image(for url: URL) async -> UIImage? {
+            #if DEBUG
+                if PreviewSamples.isActive {
+                    let isAvatar = url.path.contains("avatar") || url.path.contains("face")
+                    return UIImage(named: isAvatar ? "PreviewImageDark" : "PreviewImageLight")
+                }
+            #endif
             // iOS App Transport Security blocks plain HTTP image requests. Image
             // URLs come from several API/model paths, so normalize at this shared
             // boundary instead of relying on every caller to do it correctly.
@@ -142,5 +148,18 @@ enum CachedAsyncImageError: Error {
             components.scheme = "https"
             return components.url ?? url
         }
+    }
+#endif
+
+#if DEBUG
+    #Preview {
+        CachedAsyncImage(url: URL(string: PreviewSamples.cover)) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFit()
+            } else {
+                ProgressView()
+            }
+        }
+        .padding()
     }
 #endif

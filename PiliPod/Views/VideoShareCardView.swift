@@ -212,7 +212,7 @@ struct VideoShareCardView: View {
 #Preview {
     #if canImport(UIKit)
         VideoShareCardView(
-            coverImage: nil,
+            coverImage: UIImage(named: "PreviewImageLight"),
             title: "七里香 格温｜把想要的分享样式直接做成一张图",
             uploaderName: "还有下次的叭",
             shareURL: URL(string: "https://b23.tv/BV1WsD1BhEvt")!

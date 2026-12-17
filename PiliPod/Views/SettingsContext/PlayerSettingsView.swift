@@ -124,3 +124,10 @@ private struct PlayerSettingsView: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        @Previewable @State var settings = AudioVideoSettings()
+        NavigationStack { PlayerSettingsView(settings: $settings) }
+    }
+#endif

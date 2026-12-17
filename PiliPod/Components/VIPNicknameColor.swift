@@ -15,3 +15,12 @@ extension Color {
         )
     }
 }
+
+#if DEBUG
+    #Preview {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: PreviewSamples.author).foregroundStyle(Color.vipNickname("#FB7299"))
+            Text(verbatim: PreviewSamples.author).foregroundStyle(Color.vipNickname(nil))
+        }
+    }
+#endif

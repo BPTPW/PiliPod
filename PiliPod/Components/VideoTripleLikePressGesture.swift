@@ -77,3 +77,20 @@ struct VideoTripleLikePressGesture: UIGestureRecognizerRepresentable {
         }
     }
 }
+
+#if DEBUG
+    #Preview("长按三连") {
+        @Previewable @State var liked = false
+        VideoActionBar(
+            isLiked: liked, isDisliked: false, isCoined: false, userCoinCount: 0,
+            isFavorited: false, isWatchLater: false, likeCount: 128, coinCount: 32,
+            favoriteCount: 56, shareCount: 9, isLikeLoading: false, isDislikeLoading: false,
+            isCoinLoading: false, isFavoriteRequesting: false, isWatchLaterRequesting: false,
+            onToggleLike: { liked.toggle() },
+            onTripleLike: { .init(isLiked: true, isCoined: true, isFavorited: true) },
+            onToggleDislike: {}, onCoin1: {}, onCoin2: {}, onToggleFavorite: {},
+            onShare: {}, onShareWithTime: {}, onShareImage: {}, onLaterWatch: {}
+        )
+        .padding()
+    }
+#endif

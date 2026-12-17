@@ -21,6 +21,13 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func refresh(force: Bool = false) async {
+        #if DEBUG
+            if PreviewSamples.isActive {
+                videos = PreviewSamples.videos
+                hasMore = false
+                return
+            }
+        #endif
         guard force || !hasLoadedOnce else { return }
 
         // 首次加载或分页请求尚未结束时，等待它完成后再执行用户主动刷新，

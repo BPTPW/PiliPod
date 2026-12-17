@@ -101,3 +101,9 @@ struct DynamicView: View {
         )
     }
 }
+
+#if DEBUG
+    #Preview {
+        DynamicView()
+    }
+#endif
