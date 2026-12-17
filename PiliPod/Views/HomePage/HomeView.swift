@@ -183,7 +183,6 @@ struct HomeView: View {
         }
         .task {
             await viewModel.refreshUnreadMessageCountIfNeeded()
-            await viewModel.loadInitialVideos()
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, isHomeVisible else { return }
@@ -338,7 +337,9 @@ struct HomeView: View {
                         }
                         .padding(.horizontal, horizontalPadding)
                     }
-                } else if viewModel.sections.isEmpty && !viewModel.hasLoaded {
+                } else if viewModel.sections.isEmpty && !viewModel.hasLoaded && viewModel
+                    .isLoading
+                {
                     LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(0 ..< 16, id: \.self) { _ in
                             VideoCardSkeletonView(thumbnailWidth: videoCardWidth)
@@ -373,6 +374,7 @@ struct HomeView: View {
             .padding(.top, 14)
             .padding(.bottom, 30)
         }
+        .scrollBounceBehavior(.always, axes: .vertical)
         .refreshable {
             await viewModel.refreshVideos()
         }
@@ -381,5 +383,9 @@ struct HomeView: View {
 
 #Preview {
     @MainActor in
-    HomeView(viewModel: HomeViewModel())
+    @Previewable @State var viewModel = HomeViewModel()
+    HomeView(viewModel: viewModel)
+        .task {
+            await viewModel.loadInitialVideos()
+        }
 }

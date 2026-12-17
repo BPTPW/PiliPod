@@ -46,6 +46,9 @@ struct MainTabView: View {
         }
         .toolbar(.visible, for: .tabBar)
         .task {
+            await homeViewModel.loadInitialVideos()
+        }
+        .task {
             await homeViewModel.loadUserIfNeeded()
         }
         .task(id: homeViewModel.userFace) {

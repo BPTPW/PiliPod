@@ -178,36 +178,19 @@ class HomeViewModel {
                 return
             }
         #endif
-        if isLoading || hasLoaded { return }
-
-        isLoading = true
-        defer { isLoading = false }
-
-        loadCurrentModeFromSettings()
-        resetPagingState()
-        await fetchInitialVideosForCurrentMode()
-        hasLoaded = true
+        guard !isLoading, !hasLoaded else { return }
+        await loadInitialVideos(for: RecommendSettingsStore.loadSource())
     }
 
     func refreshVideos() async {
         #if DEBUG
             if PreviewSamples.isActive { return }
         #endif
-        if isLoading { return }
+        guard !isLoading else { return }
 
         let latestMode = RecommendSettingsStore.loadSource()
-        if latestMode != apiMode {
-            isLoading = true
-            defer { isLoading = false }
-
-            apiMode = latestMode
-            refreshMarkerIndex = nil
-            sections = []
-            feedCards = []
-            hasLoaded = false
-            resetPagingState()
-            await fetchInitialVideosForCurrentMode()
-            hasLoaded = true
+        if !hasLoaded || latestMode != apiMode {
+            await loadInitialVideos(for: latestMode)
             return
         }
 
@@ -287,42 +270,44 @@ class HomeViewModel {
         }
     }
 
-    private func loadCurrentModeFromSettings() {
-        apiMode = RecommendSettingsStore.loadSource()
-    }
+    private func loadInitialVideos(for mode: RecommendAPIMode) async {
+        isLoading = true
+        defer { isLoading = false }
 
-    private func resetPagingState() {
+        apiMode = mode
+        refreshMarkerIndex = nil
+        sections = []
+        feedCards = []
+        hasLoaded = false
         freshIdx = 1
         brush = 0
         appNextIdx = 0
-    }
 
-    private func fetchInitialVideosForCurrentMode() async {
-        switch apiMode {
-        case .web:
-            do {
+        do {
+            switch mode {
+            case .web:
                 let videos = try await BiliAPI.shared.fetchRecommendVideos(
                     freshIdx: freshIdx, freshType: 4, brush: brush
                 )
+                try Task.checkCancellation()
                 sections = [VideoSection(title: nil, videos: videos)]
-                feedCards = []
-            } catch {
-                ErrorLogService.record(error, context: "加载推荐视频")
-                print(error)
-            }
 
-        case .app:
-            do {
+            case .app:
                 let (cards, nextIdx) = try await BiliAPI.shared.fetchAppRecommendFeed(
                     idx: 0, flush: 1
                 )
+                try Task.checkCancellation()
                 feedCards = cards
-                sections = []
                 appNextIdx = nextIdx
-            } catch {
-                ErrorLogService.record(error, context: "加载推荐视频")
-                print(error)
             }
+            hasLoaded = true
+        } catch is CancellationError {
+            return
+        } catch let error as URLError where error.code == .cancelled {
+            return
+        } catch {
+            ErrorLogService.record(error, context: "加载推荐视频")
+            print(error)
         }
     }
 }
