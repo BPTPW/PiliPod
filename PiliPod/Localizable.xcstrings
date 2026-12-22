@@ -1076,6 +1076,22 @@
         }
       }
     },
+    "%lld 电池" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld batteries"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 電池"
+          }
+        }
+      }
+    },
     "UP主觉得很赞" : {
       "localizations" : {
         "en" : {
@@ -6616,6 +6632,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再生URLの取得失敗"
+          }
+        }
+      }
+    },
+    "点赞数 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld likes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいね %lld 件"
           }
         }
       }

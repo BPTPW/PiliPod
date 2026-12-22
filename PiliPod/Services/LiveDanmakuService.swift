@@ -110,6 +110,25 @@ struct LiveDanmakuMessage: Identifiable, Equatable {
     }
 }
 
+struct LiveSuperChat: Identifiable, Equatable {
+    let id: String
+    let username: String
+    let avatarURL: URL?
+    let message: String
+    let price: Int
+    let start: Date
+    let end: Date
+
+    var batteries: Int { price * 10 }
+}
+
+enum LiveRoomEvent {
+    case watched(String)
+    case likes(Int)
+    case superChat(LiveSuperChat)
+    case deleteSuperChats(Set<String>)
+}
+
 struct LiveDanmakuInfo {
     let token: String
     let hosts: [LiveDanmakuHost]
@@ -123,6 +142,7 @@ struct LiveDanmakuHost {
 @MainActor
 final class LiveDanmakuService: NSObject {
     var onMessage: ((LiveDanmakuMessage) -> Void)?
+    var onRoomEvent: ((LiveRoomEvent) -> Void)?
     var onError: ((String) -> Void)?
 
     private var webSocketTask: URLSessionWebSocketTask?
@@ -299,7 +319,12 @@ final class LiveDanmakuService: NSObject {
 
     private func handleCommand(_ payload: [String: Any]) {
         guard let command = payload["cmd"] as? String else { return }
-        guard command.hasPrefix("DANMU_MSG") else { return }
+        guard command.hasPrefix("DANMU_MSG") else {
+            if let data = payload["data"] as? [String: Any] {
+                handleRoomEvent(command, data: data)
+            }
+            return
+        }
         guard
             let info = payload["info"] as? [Any],
             info.count > 2,
@@ -336,6 +361,52 @@ final class LiveDanmakuService: NSObject {
                 showsInPlayer: !isPlayerHidden && !isChatOnlyEmoticon
             )
         )
+    }
+
+    private func handleRoomEvent(_ command: String, data: [String: Any]) {
+        switch command {
+        case "WATCHED_CHANGE":
+            if let text = data["text_large"] as? String, !text.isEmpty {
+                onRoomEvent?(.watched(text))
+            }
+        case "LIKE_INFO_V3_UPDATE":
+            if let count = data["click_count"] as? Int, count >= 0 {
+                onRoomEvent?(.likes(count))
+            }
+        case "SUPER_CHAT_MESSAGE", "SUPER_CHAT_MESSAGE_JPN":
+            guard let id = superChatID(data["id"]),
+                  let user = data["user_info"] as? [String: Any],
+                  let username = user["uname"] as? String,
+                  let message = data["message"] as? String,
+                  let price = data["price"] as? Int, (1 ... Int.max / 10).contains(price),
+                  let start = data["start_time"] as? TimeInterval,
+                  let end = data["end_time"] as? TimeInterval,
+                  end > start, end > Date.now.timeIntervalSince1970 else { return }
+
+            let avatarURL = (user["face"] as? String).flatMap { value -> URL? in
+                guard var parts = URLComponents(string: value), parts.host != nil,
+                      parts.scheme == "https" || parts.scheme == "http" || parts.scheme == nil
+                else { return nil }
+                parts.scheme = "https"
+                return parts.url
+            }
+            onRoomEvent?(.superChat(LiveSuperChat(
+                id: id, username: username, avatarURL: avatarURL, message: message,
+                price: price, start: Date(timeIntervalSince1970: start),
+                end: Date(timeIntervalSince1970: end)
+            )))
+        case "SUPER_CHAT_MESSAGE_DELETE":
+            guard let ids = data["ids"] as? [Any] else { return }
+            onRoomEvent?(.deleteSuperChats(Set(ids.compactMap { superChatID($0) })))
+        default:
+            break
+        }
+    }
+
+    private func superChatID(_ value: Any?) -> String? {
+        if let number = value as? Int { return String(number) }
+        guard let id = value as? String, !id.isEmpty else { return nil }
+        return id
     }
 
     private func jsonDictionary(_ value: Any?) -> [String: Any] {

@@ -45,6 +45,7 @@ struct LivePlaybackPage: View {
     @State private var isDanmakuEnabled = DanmakuConfigStore.load().isEnabled
     @State private var danmakuVisibleSince: TimeInterval = 0
     @State private var showDanmakuSettings = false
+    @State private var selectedSuperChatID: String?
     @State private var shield = LiveShieldKeywords()
 #if canImport(UIKit)
     @State private var preferredFullscreenOrientation: UIInterfaceOrientation = .landscapeRight
@@ -319,6 +320,11 @@ struct LivePlaybackPage: View {
                         Label(viewModel.displayOnlineCount, systemImage: "eye.fill")
                     }
 
+                    if let likes = viewModel.likeCount {
+                        Label(VideoItem.formatCount(likes), systemImage: "hand.thumbsup.fill")
+                            .accessibilityLabel(Text("点赞数 \(likes)"))
+                    }
+
                     Text("房间号 \(room.roomId)")
                 }
                 .font(.system(size: 12))
@@ -331,6 +337,13 @@ struct LivePlaybackPage: View {
                 !shield.blocks($0.content)
             } : [])
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) {
+                    if hasLoadedShield {
+                        LiveSuperChatOverlay(messages: viewModel.superChats.filter {
+                            !shield.blocks($0.message)
+                        }, selectedID: $selectedSuperChatID)
+                    }
+                }
         }
         .padding(.bottom, 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -946,6 +959,10 @@ private final class LivePlaybackViewModel {
 
     let room: LiveCardModel
 
+    private var watchedText: String?
+    private(set) var likeCount: Int?
+    private(set) var superChats: [LiveSuperChat] = []
+    private var expiryTask: Task<Void, Never>?
     var roomInfo: LiveRoomInfo?
     var startupDiagnostics = LiveStartupDiagnostics()
     var streamURL: URL?
@@ -967,6 +984,39 @@ private final class LivePlaybackViewModel {
         danmakuService.onMessage = { [weak self] message in
             self?.enqueueDanmakuMessage(message)
         }
+        danmakuService.onRoomEvent = { [weak self] event in
+            self?.handleRoomEvent(event)
+        }
+    }
+
+    private func handleRoomEvent(_ event: LiveRoomEvent) {
+        switch event {
+        case let .watched(text):
+            watchedText = text
+        case let .likes(count):
+            likeCount = count
+        case let .superChat(chat):
+            guard !superChats.contains(where: { $0.id == chat.id }) else { return }
+            superChats.append(chat)
+            scheduleExpiry()
+        case let .deleteSuperChats(ids):
+            superChats.removeAll { ids.contains($0.id) }
+            scheduleExpiry()
+        }
+    }
+
+    private func scheduleExpiry() {
+        expiryTask?.cancel()
+        guard let next = superChats.map(\.end).min() else { return }
+        expiryTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(min(3600, max(0, next.timeIntervalSinceNow))))
+            } catch {
+                return
+            }
+            self?.superChats.removeAll { $0.end <= .now }
+            self?.scheduleExpiry()
+        }
     }
 
     var playerStatusText: String {
@@ -982,7 +1032,7 @@ private final class LivePlaybackViewModel {
     }
 
     var displayOnlineCount: String {
-        roomInfo?.onlineCount ?? room.onlineCount
+        watchedText ?? roomInfo?.onlineCount ?? room.onlineCount
     }
 
     var anchorName: String {
@@ -1056,6 +1106,8 @@ private final class LivePlaybackViewModel {
         danmakuFlushTask = nil
         pendingEntries.removeAll()
         overlayEntries.removeAll()
+        expiryTask?.cancel()
+        superChats.removeAll()
         danmakuService.close()
     }
 
