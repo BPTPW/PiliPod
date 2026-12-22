@@ -89,35 +89,37 @@ struct LiveHomeView: View {
 
                     if !viewModel.areaTabs.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(viewModel.areaTabs) { tab in
-                                    Button {
-                                        Task {
-                                            await viewModel.selectArea(tab)
+                            GlassEffectContainer(spacing: 10) {
+                                HStack(spacing: 10) {
+                                    ForEach(viewModel.areaTabs) { tab in
+                                        Button {
+                                            Task {
+                                                await viewModel.selectArea(tab)
+                                            }
+                                        } label: {
+                                            ZStack {
+                                                Capsule()
+                                                    .fill(tab.id == viewModel.selectedAreaID ?
+                                                        .biliPink :
+                                                        .clear)
+                                                Text(tab.title)
+                                                    .font(.system(
+                                                        size: 14,
+                                                        weight: tab.id == viewModel
+                                                            .selectedAreaID ? .semibold : .regular
+                                                    ))
+                                                    .foregroundStyle(tab.id == viewModel
+                                                        .selectedAreaID ? .white : .secondary)
+                                                    .padding(.horizontal, 12)
+                                                    .padding(.vertical, 6)
+                                            }
                                         }
-                                    } label: {
-                                        ZStack {
-                                            Capsule()
-                                                .fill(tab.id == viewModel.selectedAreaID ?
-                                                    .biliPink :
-                                                    .clear)
-                                            Text(tab.title)
-                                                .font(.system(
-                                                    size: 14,
-                                                    weight: tab.id == viewModel
-                                                        .selectedAreaID ? .semibold : .regular
-                                                ))
-                                                .foregroundStyle(tab.id == viewModel
-                                                    .selectedAreaID ? .white : .secondary)
-                                                .padding(.horizontal, 12)
-                                                .padding(.vertical, 6)
-                                        }
+                                        .tint(.primary)
+                                        .glassEffect(
+                                            .regular.interactive(),
+                                            in: .capsule
+                                        )
                                     }
-                                    .tint(.primary)
-                                    .glassEffect(
-                                        .regular.interactive(),
-                                        in: .capsule
-                                    )
                                 }
                             }
                             .padding(.horizontal, horizontalPadding)
