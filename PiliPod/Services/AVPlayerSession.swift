@@ -51,8 +51,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private(set) var wantsPlayback = false
     private(set) var failedPlaybackTime: TimeInterval?
     private var pendingSeekTime: TimeInterval?
-    private var smartMixHandoff: SmartMixHandoff?
-    private var smartMixHandoffTask: Task<Void, Never>?
     private var mixGain: Float = 1
     private var activeSeekID: UUID?
     private var lastAccessLogBytes: Int64 = 0
@@ -239,18 +237,64 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     @MainActor
+    func prepareSmartMix(stream: DashStream, position: TimeInterval, rate: Double) async throws {
+        setVolume(0)
+        playbackRate = rate
+        prepareDASH(
+            stream: stream, initialSeekTime: position, shouldPlay: false,
+            switchingMode: true, startup: nil
+        )
+        let request = generation
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(12))
+        while generation == request, clock.now < deadline {
+            try Task.checkCancellation()
+            if player.status == .readyToPlay, player.currentItem?.status == .readyToPlay,
+               !isSwitchingDASHItem, pendingSeekTime == nil {
+                guard abs(playbackClockPosition - position) < 0.12 else {
+                    throw PlaybackError.preparationFailed
+                }
+                let player = player
+                let ready = await withTaskCancellationHandler {
+                    await player.preroll(atRate: Float(rate))
+                } onCancel: {
+                    player.cancelPendingPrerolls()
+                }
+                try Task.checkCancellation()
+                guard ready else { throw PlaybackError.preparationFailed }
+                guard generation == request else { throw CancellationError() }
+                return
+            }
+            if errorMessage != nil || failedPlaybackTime != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw PlaybackError.preparationFailed
+    }
+
+    func startSmartMix(at hostTime: CMTime) {
+        wantsPlayback = true
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.setRate(Float(playbackRate), time: .invalid, atHostTime: hostTime)
+        publish()
+    }
+
+    func finishSmartMix(at rate: Double) {
+        if rate != playbackRate { setRate(rate) }
+        player.automaticallyWaitsToMinimizeStalling = true
+    }
+
+    @MainActor
     func play(
         stream: DashStream,
         initialSeekTime: TimeInterval? = nil,
-        startup: PlaybackStartupDiagnostics? = nil,
-        handoff: SmartMixHandoff? = nil
+        startup: PlaybackStartupDiagnostics? = nil
     ) {
         prepareDASH(
             stream: stream,
             initialSeekTime: initialSeekTime,
             shouldPlay: true,
             switchingMode: false,
-            startup: startup, handoff: handoff
+            startup: startup
         )
     }
 
@@ -260,7 +304,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         initialSeekTime: TimeInterval?,
         shouldPlay: Bool,
         switchingMode: Bool,
-        startup: PlaybackStartupDiagnostics?, handoff: SmartMixHandoff? = nil
+        startup: PlaybackStartupDiagnostics?
     ) {
         let audioOnly = isListenVideoModeActive
         startup?.mark("播放器接收链接")
@@ -277,14 +321,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         wantsPlayback = shouldPlay
         errorMessage = nil
         configureBackgroundPlayback(allowsPlayback: playbackSettings.allowsBackgroundPlayback)
-
-        smartMixHandoff = audioOnly ? handoff : nil
-        if let smartMixHandoff {
-            setVolume(0)
-            isSwitchingDASHItem = true
-            install(AVPlayerItem(url: smartMixHandoff.url))
-            return
-        }
 
         guard audioOnly || Self.supports(videoCodec: stream.videoCodec) else {
             startup?.failed = true
@@ -330,6 +366,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                     self.bridge = bridge
                     let asset = AVURLAsset(url: bridge.playlistURL)
                     let item = AVPlayerItem(asset: asset)
+                    if audioOnly { item.audioTimePitchAlgorithm = .spectral }
                     self.install(item)
                     startup?.mark("播放项目已安装")
                     self.observeFirstFrame()
@@ -344,7 +381,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             startup?.failed = true
             self.fail(lastError ?? PlaybackError.preparationFailed)
         }
-        if switchingMode { publish() }
+        if isSwitchingDASHItem { publish() }
     }
 
     @MainActor
@@ -421,7 +458,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     func pause() {
         wantsPlayback = false
         player.pause()
-        if smartMixHandoffTask != nil { finishSmartMixHandoff() }
         publish()
     }
 
@@ -466,15 +502,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                 Task { @MainActor in
                     guard let self, self.player.currentItem === item else { return }
                     if item.status == .failed {
-                        if let handoff = self.smartMixHandoff, let stream = self.activeStream {
-                            let position = handoff.position()
-                            self.finishSmartMixHandoff()
-                            self.prepareDASH(
-                                stream: stream, initialSeekTime: position, shouldPlay: self.wantsPlayback,
-                                switchingMode: true, startup: self.startupDiagnostics
-                            )
-                            return
-                        }
                         self.startupDiagnostics?.failed = true
                         self.fail(item.error ?? PlaybackError.preparationFailed)
                     } else if item.status == .readyToPlay {
@@ -538,10 +565,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     private func applyPendingSeekAndPlayback() {
         let requestGeneration = generation
-        if let handoff = smartMixHandoff {
-            startSmartMixHandoff(handoff, generation: requestGeneration)
-            return
-        }
         let startPlayback = { [weak self] in
             guard let self, self.generation == requestGeneration else { return }
             self.isSwitchingDASHItem = false
@@ -562,76 +585,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         } else {
             startPlayback()
         }
-    }
-
-    private func startSmartMixHandoff(_ handoff: SmartMixHandoff, generation: Int) {
-        guard smartMixHandoffTask == nil else { return }
-        let rate = Float(playbackRate)
-        smartMixHandoffTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let position = handoff.position()
-            let target = CMTime(seconds: position, preferredTimescale: 60_000)
-            let sought = await self.player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-            guard !Task.isCancelled, self.generation == generation else { return }
-
-            if sought, self.wantsPlayback, self.player.status == .readyToPlay {
-                _ = await self.player.preroll(atRate: rate)
-            }
-            guard !Task.isCancelled, self.generation == generation else { return }
-            guard self.wantsPlayback else {
-                self.finishSmartMixHandoff()
-                self.publish()
-                return
-            }
-
-            let clock = CMClockGetHostTimeClock()
-            let leadTime = 0.10
-            let hostStart = CMTimeAdd(CMClockGetTime(clock), CMTime(seconds: leadTime, preferredTimescale: 60_000))
-            let positionAtStart = handoff.position() + leadTime * Double(rate)
-            self.player.automaticallyWaitsToMinimizeStalling = false
-            self.player.setRate(
-                rate, time: CMTime(seconds: positionAtStart, preferredTimescale: 60_000),
-                atHostTime: hostStart
-            )
-
-            var fadeStarted: CMTime?
-            var retried = false
-            let timeout = CMTimeAdd(hostStart, CMTime(seconds: 0.65, preferredTimescale: 600))
-            while !Task.isCancelled, self.generation == generation {
-                let now = CMClockGetTime(clock)
-                if now >= hostStart, self.player.timeControlStatus == .playing,
-                   self.player.currentTime().seconds >= positionAtStart {
-                    if fadeStarted == nil { fadeStarted = now }
-                    let elapsed = CMTimeSubtract(now, fadeStarted ?? now).seconds
-                    let fraction = Float(min(elapsed / 0.14, 1))
-                    self.setVolume(fraction)
-                    handoff.fadeOut(1 - fraction)
-                    if fraction >= 1 { break }
-                } else if now >= timeout, !retried {
-                    retried = true
-                    // Keep the local track audible while AVPlayer retries.
-                    self.player.automaticallyWaitsToMinimizeStalling = true
-                    self.player.playImmediately(atRate: rate)
-                }
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-            guard !Task.isCancelled, self.generation == generation else { return }
-            self.finishSmartMixHandoff()
-            self.publish()
-        }
-    }
-
-    private func finishSmartMixHandoff() {
-        guard let handoff = smartMixHandoff else { return }
-        smartMixHandoff = nil
-        smartMixHandoffTask?.cancel()
-        smartMixHandoffTask = nil
-        player.cancelPendingPrerolls()
-        player.automaticallyWaitsToMinimizeStalling = true
-        isSwitchingDASHItem = false
-        pendingSeekTime = nil
-        setVolume(1)
-        handoff.finish()
     }
 
     private func publish() {
@@ -825,7 +778,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     private func tearDownItem() {
-        finishSmartMixHandoff()
         firstFrameObservation = nil
         startupDiagnostics = nil
         livePlaylistTask?.cancel()

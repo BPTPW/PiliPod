@@ -221,7 +221,7 @@ struct ListenVideoPlayerSheet: View {
         #endif
         return ListenVideoDynamicBackground(
             palette: palette,
-            levels: player.listenVideoBandLevels,
+            levels: incomingTrack == nil ? player.listenVideoBandLevels : (smartMix?.incomingLevels ?? .init()),
             isPlaying: isPlaying && (incomingTrack != nil || !snapshot.isBuffering)
         )
     }

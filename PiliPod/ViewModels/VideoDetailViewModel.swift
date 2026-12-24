@@ -440,11 +440,13 @@ class VideoDetailViewModel {
                     self.isPlayingOfflineCache = true
                     self.isLoading = false
 
-                    if let player = self.player {
+                    if handoff?.cid == resolvedPlaybackCID {
+                        self.dashStream = handoff?.stream
+                    } else if let player = self.player {
                         player.play(
                             stream: cachedAsset.stream,
                             initialSeekTime: self.initialSeekTime,
-                            startup: startup, handoff: handoff
+                            startup: startup
                         )
                         player.setPlaybackRate(self.selectedPlaybackRate)
                     }
@@ -490,11 +492,13 @@ class VideoDetailViewModel {
                     self.isPlayingOfflineCache = false
                     self.isLoading = false
 
-                    if let player = self.player {
+                    if handoff?.cid == resolvedPlaybackCID {
+                        self.dashStream = handoff?.stream
+                    } else if let player = self.player {
                         player.play(
                             stream: self.dashStream!,
                             initialSeekTime: self.initialSeekTime,
-                            startup: startup, handoff: handoff
+                            startup: startup
                         )
                         player.setPlaybackRate(self.selectedPlaybackRate)
                     }
@@ -784,8 +788,10 @@ class VideoDetailViewModel {
                 isPlayingOfflineCache = true
                 isDolbyEnabled = false
 
-                if let player {
-                    player.play(stream: cachedAsset.stream, startup: startup, handoff: handoff)
+                if adoptSmartMix(handoff, cid: page.cid) {
+                    dashStream = handoff?.stream
+                } else if let player {
+                    player.play(stream: cachedAsset.stream, startup: startup)
                     player.setPlaybackRate(selectedPlaybackRate)
                     if resumeAfterSwitch {
                         player.resume()
@@ -862,8 +868,10 @@ class VideoDetailViewModel {
             error = nil
             isPlayingOfflineCache = false
 
-            if let player {
-                player.play(stream: dashStream!, startup: startup, handoff: handoff)
+            if adoptSmartMix(handoff, cid: page.cid) {
+                dashStream = handoff?.stream
+            } else if let player {
+                player.play(stream: dashStream!, startup: startup)
                 player.setPlaybackRate(selectedPlaybackRate)
                 if resumeAfterSwitch {
                     player.resume()
@@ -888,6 +896,16 @@ class VideoDetailViewModel {
             ErrorLogService.record(error, context: "加载视频播放信息")
             self.error = error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func adoptSmartMix(_ handoff: SmartMixHandoff?, cid: Int) -> Bool {
+        guard let handoff, handoff.cid == cid, let incoming = handoff.adopt() else { return false }
+        player?.onPlaybackEnded = nil
+        player?.onPlaybackStartedOrFailed = nil
+        player?.stop()
+        player = incoming
+        return true
     }
 
     private func finishReportingCurrentPage() {

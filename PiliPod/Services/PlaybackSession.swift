@@ -3,6 +3,7 @@
 //  PiliPod
 //
 
+import CoreMedia
 import Foundation
 import Observation
 import UIKit
@@ -208,17 +209,32 @@ final class PlaybackSession: NSObject {
     func setVolume(_ volume: Float) { avPlayerSession.setVolume(volume) }
 
     @MainActor
+    func prepareSmartMix(stream: DashStream, position: TimeInterval, rate: Double) async throws {
+        setListenVideoModeActive(true)
+        playbackRate = rate
+        try await avPlayerSession.prepareSmartMix(stream: stream, position: position, rate: rate)
+    }
+
+    func startSmartMix(at hostTime: CMTime) {
+        avPlayerSession.startSmartMix(at: hostTime)
+    }
+
+    func finishSmartMix(at rate: Double) {
+        playbackRate = rate
+        avPlayerSession.finishSmartMix(at: rate)
+    }
+
+    @MainActor
     func play(
         stream: DashStream,
         initialSeekTime: TimeInterval? = nil,
-        startup: PlaybackStartupDiagnostics? = nil,
-        handoff: SmartMixHandoff? = nil
+        startup: PlaybackStartupDiagnostics? = nil
     ) {
         foregroundID = nil
         let diagnostics = startup ?? PlaybackStartupDiagnostics()
         startupDiagnostics = diagnostics
         avPlayerSession.play(
-            stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics, handoff: handoff
+            stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics
         )
     }
 

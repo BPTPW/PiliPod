@@ -183,8 +183,7 @@ final class AudioAnalysisViewModel: Identifiable {
         bvid: String, cid: Int, title: String, artist: String, cover: String,
         stream: DashStream? = nil, excluded: [Range<TimeInterval>] = []
     ) async throws -> AudioAnalysisRecord {
-        if let existing = AudioAnalysisStore.record(bvid: bvid, cid: cid),
-           AudioAnalysisStore.audioURL(for: existing) != nil { return existing }
+        if let existing = AudioAnalysisStore.record(bvid: bvid, cid: cid) { return existing }
 
         let model = AudioAnalysisViewModel(
             title: title, source: stream?.audioURL.isFileURL == true ? stream?.audioURL : nil,
@@ -201,7 +200,7 @@ final class AudioAnalysisViewModel: Identifiable {
         return record
     }
 
-    private static func resolveStream(bvid: String, cid: Int) async throws -> DashStream {
+    static func resolveStream(bvid: String, cid: Int) async throws -> DashStream {
         if let cached = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: cid),
            FileManager.default.isReadableFile(atPath: cached.stream.audioURL.path) {
             return cached.stream

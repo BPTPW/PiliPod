@@ -2,10 +2,9 @@ import AVFoundation
 import Observation
 
 struct SmartMixHandoff {
-    let url: URL
-    let position: () -> TimeInterval
-    let fadeOut: (Float) -> Void
-    let finish: () -> Void
+    let cid: Int
+    let stream: DashStream
+    let adopt: () -> PlaybackSession?
 }
 
 struct SmartMixPlan {
@@ -92,8 +91,7 @@ struct SmartMixPlan {
     }
 }
 
-/// Transport and effect automation run on a serial queue. The listening sheet
-/// observes only phase changes and draws progress against the same host clock.
+/// Keeps the incoming HLS player alive from preroll through playlist adoption.
 @MainActor
 @Observable
 final class SmartMixEngine {
@@ -101,210 +99,108 @@ final class SmartMixEngine {
     private(set) var isOverlapping = false
     private(set) var showsIncoming = false
 
-    @ObservationIgnored private var deck: Deck?
-    @ObservationIgnored private var startHostTime: UInt64?
+    @ObservationIgnored private var incoming: PlaybackSession?
     @ObservationIgnored private var plan: SmartMixPlan?
-    @ObservationIgnored private var cleanup: (() -> Void)?
+    @ObservationIgnored private var automation: Task<Void, Never>?
+    @ObservationIgnored private var restoreOutgoing: (() -> Void)?
 
-    func prepare(plan: SmartMixPlan, url: URL) async throws {
-        let deck = Deck()
-        try await deck.prepare(plan: plan, url: url)
-        guard !Task.isCancelled else {
-            deck.stop()
-            throw CancellationError()
+    func prepare(plan: SmartMixPlan, stream: DashStream) async throws {
+        let player = PlaybackSession()
+        do {
+            try await player.prepareSmartMix(stream: stream, position: plan.incomingStart, rate: plan.incomingRate)
+            try Task.checkCancellation()
+        } catch {
+            player.stop()
+            throw error
         }
-        self.deck?.stop()
-        self.deck = deck
+        incoming?.stop()
+        incoming = player
         self.plan = plan
     }
 
-    var incomingTime: TimeInterval {
-        guard let startHostTime, let plan else { return 0 }
-        let now = mach_absolute_time()
-        let elapsed = AVAudioTime.seconds(forHostTime: now - min(now, startHostTime))
-        let glideStart = plan.duration * 0.75
-        let glideDuration = plan.duration - glideStart
-        let glide = min(max((elapsed - glideStart) / glideDuration, 0), 1)
-        let rateDifference = plan.playbackRate - plan.incomingRate
-        // Integral of smoothstep, used by the progress bar and the handoff seek.
-        let integratedGlide = glide * glide * glide * (1 - glide / 2)
-        return plan.incomingStart + min(elapsed, plan.duration) * plan.incomingRate +
-            glideDuration * rateDifference * integratedGlide +
-            max(0, elapsed - plan.duration) * plan.playbackRate
-    }
+    var incomingTime: TimeInterval { incoming?.playbackClockPosition ?? 0 }
+    var incomingLevels: ListenVideoBandLevels { incoming?.listenVideoBandLevels ?? .init() }
 
     func start(
         after delay: TimeInterval, setOutgoingGain: @escaping (Float) -> Void,
         onOverlapFinished: @escaping () -> Void
     ) {
-        guard !isActive, let deck, let plan else { return }
-        let hostTime = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: max(0, delay))
-        startHostTime = hostTime
+        guard !isActive, let incoming, let plan else { return }
+        let clock = CMClockGetHostTimeClock()
+        let start = CMClockGetTime(clock) + CMTime(seconds: delay, preferredTimescale: 60_000)
         isActive = true
-        cleanup = { setOutgoingGain(1) }
+        restoreOutgoing = { setOutgoingGain(1) }
+        incoming.startSmartMix(at: start)
 
-        deck.start(plan: plan, at: hostTime) { [weak self, weak deck] event in
-            DispatchQueue.main.async {
-                guard let self, let deck, self.deck === deck, self.isActive else { return }
-                switch event {
-                case .gain(let gain):
-                    if !self.isOverlapping { self.isOverlapping = true }
-                    setOutgoingGain(gain)
-                case .midpoint:
-                    self.showsIncoming = true
-                case .finished:
-                    self.isOverlapping = false
-                    setOutgoingGain(0)
-                    onOverlapFinished()
-                case .interrupted:
-                    self.stop()
+        automation = Task { @MainActor [weak self, weak incoming] in
+            var previousPosition = plan.incomingStart
+            var lastAdvance: TimeInterval = 0
+            while !Task.isCancelled, let self, let incoming {
+                let elapsed = (CMClockGetTime(clock) - start).seconds
+                if elapsed < 0 {
+                    try? await Task.sleep(for: .seconds(-elapsed))
+                    continue
                 }
+
+                // Keep the normal track audible if the preroll underruns.
+                guard incoming.wantsPlayback, !incoming.isBuffering, !incoming.hasFailedPlayback else {
+                    self.stop()
+                    return
+                }
+                let position = incoming.playbackClockPosition
+                if position.isFinite, position > previousPosition {
+                    previousPosition = position
+                    lastAdvance = elapsed
+                } else if elapsed - lastAdvance > 0.2 {
+                    self.stop()
+                    return
+                }
+                guard previousPosition > plan.incomingStart else {
+                    try? await Task.sleep(for: .milliseconds(16))
+                    continue
+                }
+
+                let fraction = min(elapsed / plan.duration, 1)
+                if !self.isOverlapping { self.isOverlapping = true }
+                incoming.setVolume(Float(sin(fraction * .pi / 2)))
+                setOutgoingGain(Float(cos(fraction * .pi / 2)))
+                let glide = max(0, fraction * 4 - 3)
+                let rate = plan.incomingRate + (plan.playbackRate - plan.incomingRate) *
+                    glide * glide * (3 - 2 * glide)
+                if abs(rate - incoming.playbackRate) >= 0.002 { incoming.setPlaybackRate(rate) }
+                if fraction >= 0.5, !self.showsIncoming { self.showsIncoming = true }
+                if fraction >= 1 {
+                    setOutgoingGain(0)
+                    incoming.finishSmartMix(at: plan.playbackRate)
+                    self.isOverlapping = false
+                    onOverlapFinished()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(25))
             }
         }
     }
 
-    func setIncomingGain(_ gain: Float) {
-        deck?.setGain(gain)
+    func takeIncoming() -> PlaybackSession? {
+        guard let incoming, isActive else { return nil }
+        clear()
+        return incoming
     }
 
     func stop() {
-        deck?.stop()
-        deck = nil
-        plan = nil
-        startHostTime = nil
-        isActive = false
-        isOverlapping = false
-        showsIncoming = false
-        cleanup?()
-        cleanup = nil
+        incoming?.stop()
+        restoreOutgoing?()
+        clear()
     }
 
-    private final class Deck: @unchecked Sendable {
-        enum Event: Sendable {
-            case gain(Float), midpoint, finished, interrupted
-        }
-
-        private let queue = DispatchQueue(label: "PiliPod.SmartMixAudio", qos: .userInitiated)
-        private var engine: AVAudioEngine?
-        private var node: AVAudioPlayerNode?
-        private var pitch: AVAudioUnitTimePitch?
-        private var equalizer: AVAudioUnitEQ?
-        private var file: AVAudioFile?
-        private var timer: DispatchSourceTimer?
-
-        func prepare(plan: SmartMixPlan, url: URL) async throws {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                queue.async {
-                    do {
-                        let file = try AVAudioFile(forReading: url)
-                        let format = file.processingFormat
-                        let start = AVAudioFramePosition(plan.incomingStart * format.sampleRate)
-                        guard (1...2).contains(format.channelCount), format.sampleRate > 0,
-                              start >= 0, start < file.length else {
-                            throw AudioBeatAnalyzer.Failure.unreadableAudio
-                        }
-
-                        let engine = AVAudioEngine()
-                        let node = AVAudioPlayerNode()
-                        let pitch = AVAudioUnitTimePitch()
-                        let eq = AVAudioUnitEQ(numberOfBands: 1)
-                        let band = eq.bands[0]
-                        band.filterType = .lowShelf
-                        band.frequency = 180
-                        band.gain = -14
-                        band.bypass = false
-                        pitch.rate = Float(plan.incomingRate)
-                        engine.attach(node)
-                        engine.attach(pitch)
-                        engine.attach(eq)
-                        engine.connect(node, to: pitch, format: format)
-                        engine.connect(pitch, to: eq, format: format)
-                        engine.connect(eq, to: engine.mainMixerNode, format: format)
-                        engine.mainMixerNode.outputVolume = 0
-                        node.scheduleSegment(
-                            file, startingFrame: start,
-                            frameCount: AVAudioFrameCount(clamping: file.length - start), at: nil
-                        )
-                        engine.prepare()
-                        self.file = file
-                        self.engine = engine
-                        self.node = node
-                        self.pitch = pitch
-                        self.equalizer = eq
-                        try engine.start()
-                        continuation.resume()
-                    } catch {
-                        continuation.resume(throwing: error)
-                    }
-                }
-            }
-        }
-
-        func start(plan: SmartMixPlan, at hostTime: UInt64, publish: @escaping @Sendable (Event) -> Void) {
-            queue.async {
-                guard let engine = self.engine, engine.isRunning, let node = self.node else {
-                    publish(.interrupted)
-                    return
-                }
-                node.play(at: AVAudioTime(hostTime: hostTime))
-                let timer = DispatchSource.makeTimerSource(queue: self.queue)
-                var passedMidpoint = false
-                var finished = false
-                timer.schedule(deadline: .now(), repeating: .milliseconds(20), leeway: .milliseconds(2))
-                timer.setEventHandler { [weak self] in
-                    guard let self else { return }
-                    guard let engine = self.engine, engine.isRunning else {
-                        self.timer?.cancel()
-                        self.timer = nil
-                        publish(.interrupted)
-                        return
-                    }
-                    let now = mach_absolute_time()
-                    guard now >= hostTime else { return }
-                    let elapsed = AVAudioTime.seconds(forHostTime: now - hostTime)
-                    let fraction = min(elapsed / plan.duration, 1)
-                    if !finished {
-                        let eased = fraction * fraction * (3 - 2 * fraction)
-                        engine.mainMixerNode.outputVolume = Float(sin(fraction * .pi / 2))
-                        self.equalizer?.bands[0].gain = Float(-14 * (1 - eased))
-                        let glide = max(0, fraction * 4 - 3)
-                        let blend = glide * glide * (3 - 2 * glide)
-                        if glide > 0 {
-                            self.pitch?.rate = Float(plan.incomingRate + (plan.playbackRate - plan.incomingRate) * blend)
-                        }
-                        if fraction >= 1 {
-                            finished = true
-                            publish(.finished)
-                        } else {
-                            publish(.gain(Float(cos(fraction * .pi / 2))))
-                        }
-                    }
-                    if fraction >= 0.5, !passedMidpoint {
-                        passedMidpoint = true
-                        publish(.midpoint)
-                    }
-                }
-                self.timer = timer
-                timer.resume()
-            }
-        }
-
-        func setGain(_ gain: Float) {
-            queue.async { self.engine?.mainMixerNode.outputVolume = gain }
-        }
-
-        func stop() {
-            queue.async {
-                self.timer?.cancel()
-                self.timer = nil
-                self.node?.stop()
-                self.engine?.stop()
-                self.engine = nil
-                self.node = nil
-                self.pitch = nil
-                self.equalizer = nil
-                self.file = nil
-            }
-        }
+    private func clear() {
+        automation?.cancel()
+        automation = nil
+        incoming = nil
+        plan = nil
+        restoreOutgoing = nil
+        isOverlapping = false
+        showsIncoming = false
+        isActive = false
     }
 }
