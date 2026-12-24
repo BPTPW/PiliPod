@@ -3,19 +3,21 @@ import Foundation
 struct AudioBeatAnalysis: Sendable {
     struct Beat: Sendable {
         let time: TimeInterval
-        /// Zero is the estimated first beat of a four-beat bar.
-        let indexInBar: Int
+        /// Zero marks an estimated downbeat. Nil indicates an uncertain meter.
+        let indexInBar: Int?
     }
 
     struct Section: Sendable {
         let range: Range<TimeInterval>
         let bpm: Double
+        let beatsPerBar: Int?
         let beats: [Beat]
     }
 
     struct Region: Sendable {
         let range: Range<TimeInterval>
         let sections: [Section]
+        var closingBar: TimeInterval? = nil
     }
 
     struct Bounds: Equatable, Sendable {
@@ -23,15 +25,24 @@ struct AudioBeatAnalysis: Sendable {
         var tailStart: TimeInterval?
     }
 
-    static let beatsPerBar = 4
     let duration: TimeInterval
     let primaryBPM: Double?
     let fullTrackSections: [Section]
     let head: Region
     let tail: Region
 
-    func tempo(at time: TimeInterval) -> Double? {
-        section(at: time)?.bpm ?? fullTrackSections.first { $0.range.contains(time) }?.bpm
+    func timingSection(at time: TimeInterval) -> Section? {
+        section(at: time) ?? fullTrackSections.first { $0.range.contains(time) }
+    }
+
+    func beatIndex(at time: TimeInterval) -> Int? {
+        guard let section = section(at: time), let beatsPerBar = section.beatsPerBar else { return nil }
+        if let beat = section.beats.last(where: { $0.time <= time }) {
+            return beat.indexInBar
+        }
+        guard let first = section.beats.first, let index = first.indexInBar,
+              first.time - time < 60 / section.bpm else { return nil }
+        return (index + beatsPerBar - 1) % beatsPerBar
     }
 
     func section(at time: TimeInterval) -> Section? {

@@ -4607,22 +4607,6 @@
         }
       }
     },
-    "显示节拍" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Beats"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拍を表示"
-          }
-        }
-      }
-    },
     "显示调试信息" : {
       "localizations" : {
         "en" : {
@@ -5250,6 +5234,22 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "步骤 %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "每小节拍数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beats per Bar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1小節の拍数"
           }
         }
       }

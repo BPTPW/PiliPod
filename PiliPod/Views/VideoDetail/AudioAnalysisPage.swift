@@ -94,10 +94,19 @@ struct AudioAnalysisPage: View {
             .frame(maxWidth: .infinity)
             .disabled(!model.canPlay)
 
+            let timing = model.result?.timingSection(at: model.currentTime)
             HStack {
-                bpmReadout("主要 BPM", bpm: model.result?.primaryBPM)
+                metric("主要 BPM") { bpmValue(model.result?.primaryBPM) }
                 Spacer()
-                bpmReadout("实时 BPM", bpm: model.result?.tempo(at: model.currentTime))
+                metric("实时 BPM") { bpmValue(timing?.bpm) }
+                Spacer()
+                metric("每小节拍数") {
+                    if let beatsPerBar = timing?.beatsPerBar {
+                        Text(beatsPerBar, format: .number)
+                    } else {
+                        Text("—")
+                    }
+                }
             }
         }
         .analysisCard()
@@ -113,17 +122,19 @@ struct AudioAnalysisPage: View {
         }
     }
 
-    private func bpmReadout(_ title: LocalizedStringKey, bpm: Double?) -> some View {
+    private func metric(
+        _ title: LocalizedStringKey, @ViewBuilder value: () -> some View
+    ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            if let bpm {
-                Text(bpm, format: .number.precision(.fractionLength(1)))
-                    .font(.headline.monospacedDigit())
-            } else {
-                Text("—").font(.headline)
-            }
+            value().font(.headline.monospacedDigit())
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func bpmValue(_ bpm: Double?) -> Text {
+        if let bpm { return Text(bpm, format: .number.precision(.fractionLength(1))) }
+        return Text("—")
     }
 
     private var currentSection: AudioBeatAnalysis.Section? {
@@ -131,8 +142,7 @@ struct AudioAnalysisPage: View {
     }
 
     private var currentBeat: Int? {
-        // The bar continues through the gap between successive detected beats.
-        currentSection?.beats.last { $0.time <= model.currentTime }?.indexInBar
+        model.result?.beatIndex(at: model.currentTime)
     }
 
     private var timelines: some View {
@@ -145,7 +155,7 @@ struct AudioAnalysisPage: View {
                 AudioAnalysisTimeline(
                     title: "总进度", range: 0..<model.duration,
                     sections: sections, waveform: model.waveform, currentTime: model.currentTime,
-                    beatIndex: currentBeat, showsBeatIndicator: currentSection != nil,
+                    beatIndex: currentBeat, beatsPerBar: currentSection?.beatsPerBar,
                     canSeek: model.canPlay, supportsMarkers: false, onSeek: model.seek(to:)
                 )
                 HStack(alignment: .top) {
@@ -178,8 +188,8 @@ struct AudioAnalysisPage: View {
         AudioAnalysisTimeline(
             title: title, range: region.range, sections: region.sections, waveform: model.waveform,
             currentTime: model.currentTime, beatIndex: currentBeat,
-            showsBeatIndicator: currentSection != nil, canSeek: model.canPlay,
-            supportsMarkers: true, onSeek: model.seek(to:)
+            beatsPerBar: currentSection?.beatsPerBar, canSeek: model.canPlay,
+            supportsMarkers: true, closingBar: region.closingBar, onSeek: model.seek(to:)
         )
         .analysisCard()
     }
@@ -219,13 +229,13 @@ private struct AudioAnalysisTimeline: View {
     let waveform: AudioAnalysisWaveform?
     let currentTime: TimeInterval
     let beatIndex: Int?
-    let showsBeatIndicator: Bool
+    let beatsPerBar: Int?
     let canSeek: Bool
     let supportsMarkers: Bool
+    var closingBar: TimeInterval? = nil
     let onSeek: (TimeInterval) -> Void
 
     @State private var showsBars = false
-    @State private var showsBeats = false
     @State private var dragTime: TimeInterval?
 
     private let analysisColor = Color("BiliPink")
@@ -237,9 +247,9 @@ private struct AudioAnalysisTimeline: View {
             HStack {
                 Text(title).font(.subheadline.weight(.semibold))
                 Spacer()
-                if showsBeatIndicator {
+                if let beatsPerBar {
                     HStack(spacing: 6) {
-                        ForEach(0..<AudioBeatAnalysis.beatsPerBar, id: \.self) { index in
+                        ForEach(0..<beatsPerBar, id: \.self) { index in
                             Circle()
                                 .fill(index == beatIndex ? analysisColor : Color.secondary.opacity(0.25))
                                 .frame(width: 8, height: 8)
@@ -312,11 +322,6 @@ private struct AudioAnalysisTimeline: View {
                     Label("显示小节分割（估算）", systemImage: "lineweight")
                         .foregroundStyle(barColor)
                 }
-                Toggle(isOn: $showsBeats) {
-                    Label("显示节拍", systemImage: "lineweight")
-                        .foregroundStyle(beatColor)
-                }
-                .tint(beatColor)
             }
         }
     }
@@ -359,7 +364,7 @@ private struct AudioAnalysisTimeline: View {
     }
 
     private func drawMarkers(_ context: GraphicsContext, size: CGSize) {
-        guard supportsMarkers, showsBars || showsBeats else { return }
+        guard supportsMarkers else { return }
         var bars = Path()
         var beats = Path()
         for section in sections {
@@ -368,11 +373,15 @@ private struct AudioAnalysisTimeline: View {
                 if showsBars, beat.indexInBar == 0 {
                     bars.move(to: CGPoint(x: x, y: 1))
                     bars.addLine(to: CGPoint(x: x, y: size.height - 1))
-                } else if showsBeats {
-                    beats.move(to: CGPoint(x: x, y: size.height - 12))
-                    beats.addLine(to: CGPoint(x: x, y: size.height - 2))
                 }
+                beats.move(to: CGPoint(x: x, y: size.height - 12))
+                beats.addLine(to: CGPoint(x: x, y: size.height - 2))
             }
+        }
+        if showsBars, let closingBar {
+            let x = min(max(size.width * fraction(closingBar), 1), size.width - 1)
+            bars.move(to: CGPoint(x: x, y: 1))
+            bars.addLine(to: CGPoint(x: x, y: size.height - 1))
         }
         context.stroke(beats, with: .color(beatColor), lineWidth: 1)
         context.stroke(bars, with: .color(barColor), lineWidth: 2)

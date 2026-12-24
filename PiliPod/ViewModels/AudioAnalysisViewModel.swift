@@ -211,18 +211,18 @@ final class AudioAnalysisViewModel: Identifiable {
             return Float(0.08 + 0.3 * left * right)
         }
         model.waveform = .init(duration: 68, peaks: peaks)
-        func section(start: Double, count: Int) -> AudioBeatAnalysis.Section {
+        func section(start: Double, count: Int, beatsPerBar: Int) -> AudioBeatAnalysis.Section {
             let beats = (0..<count).map { index in
-                AudioBeatAnalysis.Beat(time: start + Double(index) * 0.5, indexInBar: index % 4)
+                AudioBeatAnalysis.Beat(time: start + Double(index) * 0.5, indexInBar: index % beatsPerBar)
             }
-            return .init(range: start..<start + Double(count) * 0.5, bpm: 120, beats: beats)
+            return .init(range: start..<start + Double(count) * 0.5, bpm: 120, beatsPerBar: beatsPerBar, beats: beats)
         }
-        let head = section(start: 2, count: 40)
-        let tail = section(start: 45, count: 40)
+        let head = section(start: 2, count: 42, beatsPerBar: 3)
+        let tail = section(start: 45, count: 40, beatsPerBar: 4)
         model.result = .init(
             duration: 68, primaryBPM: 120, fullTrackSections: [head, tail],
-            head: .init(range: 2..<22, sections: [head]),
-            tail: .init(range: 45..<65, sections: [tail])
+            head: .init(range: head.range, sections: [head], closingBar: head.range.upperBound),
+            tail: .init(range: tail.range, sections: [tail], closingBar: tail.range.upperBound)
         )
         return model
     }
