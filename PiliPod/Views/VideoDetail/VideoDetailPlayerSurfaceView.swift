@@ -65,7 +65,8 @@ struct VideoDetailPlayerSurfaceView: View {
     let onPlaybackTick: (TimeInterval) -> Void
     let onPreloadDanmakuBoundary: (TimeInterval) -> Void
     let onPreviewDraftFinished: () -> Void
-    let onPlaybackEnded: () -> Void
+    let showsNextTrack: Bool
+    let onNextTrack: (() -> Void)?
     let onToggleFullscreen: () -> Void
 
     @Binding var danmakuConfig: DanmakuEngineConfig
@@ -98,7 +99,15 @@ struct VideoDetailPlayerSurfaceView: View {
     @State private var playerUISnapshot = PlayerUIPlaybackSnapshot()
     @State private var lastDanmakuPrefetchSegment = 0
     @State private var lastNowPlayingSyncedSecond: Int?
-    @State private var showDebugPanel = false
+    var streamInfoPresented: Binding<Bool>? = nil
+    var onStreamInfoDismissed: () -> Void = {}
+    @State private var localStreamInfoPresented = false
+
+    private var streamInfoPresentation: Binding<Bool> {
+        streamInfoPresented ?? $localStreamInfoPresented
+    }
+
+    private var showDebugPanel: Bool { streamInfoPresentation.wrappedValue }
     @State private var debugPanelRefreshTask: Task<Void, Never>?
     @State private var subtitleLoader = SubtitleTrackLoader()
     @State private var subtitleSettings = SubtitleSettingsStore.load()
@@ -236,7 +245,10 @@ struct VideoDetailPlayerSurfaceView: View {
             dragInteractionMode = .none
             stopDebugPanelRefresh()
         }
-        .sheet(isPresented: $showDebugPanel, onDismiss: stopDebugPanelRefresh) {
+        .sheet(isPresented: streamInfoPresentation, onDismiss: {
+            stopDebugPanelRefresh()
+            onStreamInfoDismissed()
+        }) {
             DashStreamInfoSheet(
                 stream: stream,
                 player: player,
@@ -245,6 +257,7 @@ struct VideoDetailPlayerSurfaceView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+            .onAppear(perform: startDebugPanelRefresh)
         }
         .onChange(of: player.uiSnapshot) { oldSnapshot, snapshot in
             playerUISnapshot = snapshot
@@ -447,6 +460,8 @@ struct VideoDetailPlayerSurfaceView: View {
             onTogglePlayPause: {
                 togglePlayback()
             },
+            showsNextTrack: showsNextTrack,
+            onNextTrack: onNextTrack,
             onSeek: { time in
                 seekPlayback(to: time)
                 showControlsAndAutoHideIfNeeded(forceShow: true)
@@ -726,11 +741,6 @@ struct VideoDetailPlayerSurfaceView: View {
         } else if oldSnapshot.isPlaying && !snapshot.isPlaying {
             hideControlsTask?.cancel()
         }
-        if !snapshot.isPlaying, snapshot.currentTime >= snapshot.duration - 0.05,
-           snapshot.duration > 0
-        {
-            onPlaybackEnded()
-        }
         handlePreviewDraft(snapshot.currentTime)
         onPlaybackTick(snapshot.currentTime)
         let segment = max(1, Int(snapshot.currentTime / 360.0) + 1)
@@ -884,8 +894,7 @@ struct VideoDetailPlayerSurfaceView: View {
     }
 
     private func toggleDebugPanel() {
-        showDebugPanel = true
-        startDebugPanelRefresh()
+        streamInfoPresentation.wrappedValue = true
     }
 
     private func startDebugPanelRefresh() {
@@ -1054,7 +1063,8 @@ struct VideoDetailPlayerSurfaceView: View {
                     onSelectPlaybackRate: { _ in },
                     onManualSkip: {}, onPlaybackStateSync: { _ in }, onPlaybackTick: { _ in },
                     onPreloadDanmakuBoundary: { _ in }, onPreviewDraftFinished: {},
-                    onPlaybackEnded: {},
+                    showsNextTrack: true,
+                    onNextTrack: {},
                     onToggleFullscreen: { isFullscreen.toggle() }, danmakuConfig: $config,
                     isDanmakuEnabled: $enabled, selectedSubtitleID: .constant(nil),
                     isFullscreen: isFullscreen,

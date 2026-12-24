@@ -13,10 +13,21 @@ struct ListenVideoPlayerSheet: View {
     let onDismiss: () -> Void
     let onTogglePlayPause: () -> Void
     let onSeek: (TimeInterval) -> Void
+    var onPreviousTrack: (() -> Void)? = nil
+    var onNextTrack: (() -> Void)? = nil
+    var trackCID = 0
 
     @State private var systemVolume = SystemVolumeController()
     @State private var volume: Double = 0.5
-    @State private var artworkPalette = AmbientPalette.fallback
+    #if canImport(UIKit)
+        @State private var artwork: LoadedArtwork?
+
+        private struct LoadedArtwork {
+            let url: URL
+            let image: UIImage
+            let palette: AmbientPalette
+        }
+    #endif
     @State private var dismissalOffset: CGFloat = 0
     @State private var isDismissing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,26 +117,36 @@ struct ListenVideoPlayerSheet: View {
                         segments: segments,
                         onSeek: onSeek
                     )
+                    .id(trackCID)
+                    .id(ObjectIdentifier(player))
                     .frame(width: maximumArtworkSide)
                     .padding(.top, 25)
 
                     HStack(spacing: 48) {
-                        Button(action: {}) {
+                        Button {
+                            onPreviousTrack?()
+                        } label: {
                             Image(systemName: "backward.fill")
                                 .font(.system(size: 25, weight: .semibold))
                         }
-                        .disabled(true)
+                        .disabled(onPreviousTrack == nil)
+                        .opacity(onPreviousTrack == nil ? 0.45 : 1)
+                        .accessibilityLabel("上一曲")
 
                         ListenVideoPlayPauseButton(
                             isPlaying: snapshot.isPlaying,
                             action: onTogglePlayPause
                         )
 
-                        Button(action: {}) {
+                        Button {
+                            onNextTrack?()
+                        } label: {
                             Image(systemName: "forward.fill")
                                 .font(.system(size: 25, weight: .semibold))
                         }
-                        .disabled(true)
+                        .disabled(onNextTrack == nil)
+                        .opacity(onNextTrack == nil ? 0.45 : 1)
+                        .accessibilityLabel("下一曲")
                     }
                     .foregroundStyle(Color.white)
                     .padding(.top, 36)
@@ -160,33 +181,57 @@ struct ListenVideoPlayerSheet: View {
         .onAppear {
             volume = systemVolume.currentVolume
         }
-        .task(id: coverURL) {
-            guard let coverURL,
-                  let image = await SharedRemoteImageStore.shared.image(for: coverURL),
-                  let palette = ArtworkPaletteAnalyzer.palette(from: image)
-            else {
-                artworkPalette = .fallback
-                return
+        #if canImport(UIKit)
+            .task(id: coverURL) {
+                await loadArtwork(for: coverURL)
             }
-            artworkPalette = palette
-        }
-    }
-
-    private var coverArtwork: some View {
-        ListenVideoArtwork(
-            url: coverURL,
-            addsShadow: snapshot.isPlaying
-        )
+        #endif
     }
 
     @ViewBuilder
+    private var coverArtwork: some View {
+        #if canImport(UIKit)
+            if let artwork {
+                ListenVideoArtwork(image: artwork.image, addsShadow: snapshot.isPlaying)
+                    .id(artwork.url)
+                    .transition(.opacity)
+            }
+        #endif
+    }
+
     private var background: some View {
-        ListenVideoDynamicBackground(
-            palette: artworkPalette,
+        #if canImport(UIKit)
+            let palette = artwork?.palette ?? AmbientPalette.fallback
+        #else
+            let palette = AmbientPalette.fallback
+        #endif
+        return ListenVideoDynamicBackground(
+            palette: palette,
             levels: player.listenVideoBandLevels,
             isPlaying: snapshot.isPlaying && !snapshot.isBuffering
         )
     }
+
+    #if canImport(UIKit)
+        private func loadArtwork(for url: URL?) async {
+            guard artwork?.url != url else { return }
+            let loadedArtwork: LoadedArtwork?
+            if let url, let image = await SharedRemoteImageStore.shared.image(for: url) {
+                loadedArtwork = LoadedArtwork(
+                    url: url,
+                    image: image,
+                    palette: ArtworkPaletteAnalyzer.palette(from: image) ?? .fallback
+                )
+            } else {
+                loadedArtwork = nil
+            }
+
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: reduceMotion ? 0.18 : 0.45)) {
+                artwork = loadedArtwork
+            }
+        }
+    #endif
 
     private func dismissGesture(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8)
@@ -346,8 +391,8 @@ private struct ListenVideoDrawerSurface<Background: View>: View {
     }
 }
 
-private struct ListenVideoDynamicBackground: View {
-    let palette: AmbientPalette
+private struct ListenVideoDynamicBackground: View, Animatable {
+    private var palette: AmbientPalette
     let levels: ListenVideoBandLevels
     let isPlaying: Bool
 
@@ -359,6 +404,40 @@ private struct ListenVideoDynamicBackground: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    init(palette: AmbientPalette, levels: ListenVideoBandLevels, isPlaying: Bool) {
+        self.palette = palette == .fallback ? Self.fallbackPalette : palette
+        self.levels = levels
+        self.isPlaying = isPlaying
+    }
+
+    typealias RGB = AnimatablePair<Double, AnimatablePair<Double, Double>>
+    typealias PaletteRow = AnimatablePair<RGB, RGB>
+
+    var animatableData: AnimatablePair<PaletteRow, PaletteRow> {
+        get {
+            AnimatablePair(
+                PaletteRow(Self.components(of: palette.topLeading), Self.components(of: palette.topTrailing)),
+                PaletteRow(Self.components(of: palette.bottomLeading), Self.components(of: palette.bottomTrailing))
+            )
+        }
+        set {
+            palette = AmbientPalette(
+                topLeading: Self.color(from: newValue.first.first),
+                topTrailing: Self.color(from: newValue.first.second),
+                bottomLeading: Self.color(from: newValue.second.first),
+                bottomTrailing: Self.color(from: newValue.second.second)
+            )
+        }
+    }
+
+    private static func components(of color: AmbientColor) -> RGB {
+        RGB(color.red, AnimatablePair(color.green, color.blue))
+    }
+
+    private static func color(from components: RGB) -> AmbientColor {
+        AmbientColor(red: components.first, green: components.second.first, blue: components.second.second)
+    }
+
     private var isAnimating: Bool { !reduceMotion && isPlaying }
 
     private var effectiveSpeed: Double { isAnimating ? 1 : 0 }
@@ -368,7 +447,7 @@ private struct ListenVideoDynamicBackground: View {
     }
 
     var body: some View {
-        let colors = BackgroundColors(palette: palette == .fallback ? Self.fallbackPalette : palette)
+        let colors = BackgroundColors(palette: palette)
 
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { context in
             let time = max(context.date.timeIntervalSince(phaseOrigin), 0)
@@ -584,38 +663,25 @@ private struct TopRoundedRectangle: Shape {
 
 #if canImport(UIKit)
     private struct ListenVideoArtwork: View {
-        let url: URL?
+        let image: UIImage
         let addsShadow: Bool
-
-        @State private var artwork: UIImage?
 
         var body: some View {
             GeometryReader { geo in
-                if let artwork {
-                    let size = fittedSize(for: artwork.size, in: geo.size)
+                let size = fittedSize(for: image.size, in: geo.size)
 
-                    Image(uiImage: artwork)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: size.width, height: size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .shadow(
-                            color: .black.opacity(addsShadow ? 0.28 : 0),
-                            radius: addsShadow ? 22 : 0,
-                            x: 0,
-                            y: addsShadow ? 14 : 0
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    Color.clear
-                }
-            }
-            .task(id: url) {
-                guard let url else {
-                    artwork = nil
-                    return
-                }
-                artwork = await SharedRemoteImageStore.shared.image(for: url)
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: size.width, height: size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(
+                        color: .black.opacity(addsShadow ? 0.28 : 0),
+                        radius: addsShadow ? 22 : 0,
+                        x: 0,
+                        y: addsShadow ? 14 : 0
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
 
@@ -628,13 +694,6 @@ private struct TopRoundedRectangle: Shape {
             }
             return CGSize(width: container.height * imageRatio, height: container.height)
         }
-    }
-#else
-    private struct ListenVideoArtwork: View {
-        let url: URL?
-        let addsShadow: Bool
-
-        var body: some View { Color.clear }
     }
 #endif
 

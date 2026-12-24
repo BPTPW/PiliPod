@@ -23,6 +23,9 @@
             var isPlaying: Bool
             var isLiveStream = false
             var supportsSeeking = true
+            var canPlayPrevious = false
+            var canPlayNext = false
+            var isPreparingTrack = false
         }
 
         private let commandCenter = MPRemoteCommandCenter.shared()
@@ -40,15 +43,21 @@
         private var onPlay: (() -> Void)?
         private var onPause: (() -> Void)?
         private var onSeek: ((TimeInterval) -> Void)?
+        private var onPrevious: (() -> Void)?
+        private var onNext: (() -> Void)?
 
         func configureHandlers(
             onPlay: @escaping () -> Void,
             onPause: @escaping () -> Void,
-            onSeek: @escaping (TimeInterval) -> Void
+            onSeek: @escaping (TimeInterval) -> Void,
+            onPrevious: (() -> Void)? = nil,
+            onNext: (() -> Void)? = nil
         ) {
             self.onPlay = onPlay
             self.onPause = onPause
             self.onSeek = onSeek
+            self.onPrevious = onPrevious
+            self.onNext = onNext
         }
 
         func activate() {
@@ -82,21 +91,9 @@
         }
 
         func updateNowPlaying(info: PlaybackInfo) {
-            let normalizedInfo = PlaybackInfo(
-                title: info.title,
-                artist: info.artist,
-                artworkURL: info.artworkURL,
-                duration: info.duration,
-                elapsedTime: info.elapsedTime,
-                playbackRate: info.isPlaying ? info.playbackRate : 0,
-                isPlaying: info.isPlaying,
-                isLiveStream: info.isLiveStream,
-                supportsSeeking: info.supportsSeeking
-            )
-
+            var normalizedInfo = info
+            normalizedInfo.playbackRate = info.isPlaying ? info.playbackRate : 0
             lastPlaybackInfo = normalizedInfo
-
-            let session = AVAudioSession.sharedInstance()
 
             if currentArtworkURL != normalizedInfo.artworkURL {
                 currentArtworkURL = normalizedInfo.artworkURL
@@ -104,7 +101,7 @@
                 loadArtworkIfNeeded(from: normalizedInfo.artworkURL)
             }
 
-            if normalizedInfo.isPlaying {
+            if normalizedInfo.isPlaying || normalizedInfo.isPreparingTrack {
                 do {
                     try ensurePlaybackSessionReady(reason: "updateNowPlaying.playing")
                 } catch {
@@ -119,6 +116,8 @@
 
             commandCenter.changePlaybackPositionCommand.isEnabled = normalizedInfo
                 .supportsSeeking && !normalizedInfo.isLiveStream
+            commandCenter.previousTrackCommand.isEnabled = normalizedInfo.canPlayPrevious
+            commandCenter.nextTrackCommand.isEnabled = normalizedInfo.canPlayNext
             publishNowPlaying(info: normalizedInfo, artwork: currentArtworkImage)
         }
 
@@ -142,6 +141,8 @@
             commandCenter.pauseCommand.isEnabled = true
             commandCenter.togglePlayPauseCommand.isEnabled = true
             commandCenter.changePlaybackPositionCommand.isEnabled = false
+            commandCenter.previousTrackCommand.isEnabled = false
+            commandCenter.nextTrackCommand.isEnabled = false
 
             commandTargets = [
                 (
@@ -162,6 +163,20 @@
                     commandCenter.togglePlayPauseCommand,
                     commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
                         self?.handleToggle()
+                        return .success
+                    }
+                ),
+                (
+                    commandCenter.previousTrackCommand,
+                    commandCenter.previousTrackCommand.addTarget { [weak self] _ in
+                        Task { @MainActor in self?.onPrevious?() }
+                        return .success
+                    }
+                ),
+                (
+                    commandCenter.nextTrackCommand,
+                    commandCenter.nextTrackCommand.addTarget { [weak self] _ in
+                        Task { @MainActor in self?.onNext?() }
                         return .success
                     }
                 ),
@@ -188,6 +203,8 @@
             }
 
             commandTargets.removeAll()
+            commandCenter.previousTrackCommand.isEnabled = false
+            commandCenter.nextTrackCommand.isEnabled = false
             didRegisterCommands = false
         }
 

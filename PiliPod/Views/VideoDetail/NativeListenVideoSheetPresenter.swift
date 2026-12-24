@@ -7,10 +7,11 @@ import SwiftUI
     /// cover the status-bar area while UIKit supplies an interactive dismissal.
     struct NativeListenVideoSheetPresenter<SheetContent: View>: UIViewControllerRepresentable {
         @Binding var isPresented: Bool
+        var onDismiss: () -> Void = {}
         @ViewBuilder let content: () -> SheetContent
 
         func makeCoordinator() -> Coordinator {
-            Coordinator(isPresented: $isPresented)
+            Coordinator(isPresented: $isPresented, onDismiss: onDismiss)
         }
 
         func makeUIViewController(context _: Context) -> PresenterViewController {
@@ -23,21 +24,24 @@ import SwiftUI
             if isPresented {
                 presenter.presentIfNeeded(rootView: rootView, coordinator: context.coordinator)
             } else {
-                presenter.dismissIfNeeded()
+                presenter.dismissIfNeeded(onDismiss: onDismiss)
             }
         }
 
         final class Coordinator: NSObject, UIViewControllerTransitioningDelegate,
             UIAdaptivePresentationControllerDelegate
         {
-            private var isPresented: Binding<Bool>
+            private let isPresented: Binding<Bool>
+            private let onDismiss: () -> Void
 
-            init(isPresented: Binding<Bool>) {
+            init(isPresented: Binding<Bool>, onDismiss: @escaping () -> Void) {
                 self.isPresented = isPresented
+                self.onDismiss = onDismiss
             }
 
             func presentationControllerDidDismiss(_: UIPresentationController) {
                 isPresented.wrappedValue = false
+                onDismiss()
             }
 
             func presentationController(
@@ -73,11 +77,8 @@ import SwiftUI
 
             func presentIfNeeded(rootView: AnyView, coordinator: Coordinator) {
                 if let sheetController {
-                    if sheetController.presentingViewController === self {
-                        sheetController.rootView = rootView
-                        return
-                    }
-                    self.sheetController = nil
+                    sheetController.rootView = rootView
+                    return
                 }
 
                 guard viewIfLoaded?.window != nil else {
@@ -96,10 +97,11 @@ import SwiftUI
                 sheetController = controller
             }
 
-            func dismissIfNeeded() {
-                guard let sheetController else { return }
-                dismiss(animated: true) { [weak self] in
+            func dismissIfNeeded(onDismiss: @escaping () -> Void) {
+                guard let sheetController, !sheetController.isBeingDismissed else { return }
+                sheetController.dismiss(animated: true) { [weak self] in
                     self?.sheetController = nil
+                    onDismiss()
                 }
             }
         }
@@ -188,6 +190,7 @@ import SwiftUI
 #else
     struct NativeListenVideoSheetPresenter<SheetContent: View>: View {
         @Binding var isPresented: Bool
+        var onDismiss: () -> Void = {}
         @ViewBuilder let content: () -> SheetContent
 
         var body: some View {

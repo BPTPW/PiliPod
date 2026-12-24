@@ -27,10 +27,12 @@ final class FavoriteVideoListViewModel: ObservableObject {
     }
 
     private let folderId: Int64
-    private let pageSize = 20
+    private static let pageSize = 20
     private var currentPage = 1
     private var hasLoadedOnce = false
     private var requestSerial = 0
+    private var loadedSortOption: SortOption?
+    private var loadedKeyword: String?
 
     init(folderId: Int64) {
         self.folderId = folderId
@@ -54,6 +56,9 @@ final class FavoriteVideoListViewModel: ObservableObject {
             if PreviewSamples.isActive {
                 videos = PreviewSamples.videos
                 hasMore = false
+                hasLoadedOnce = true
+                loadedSortOption = sortOption
+                loadedKeyword = keyword
                 return
             }
         #endif
@@ -64,13 +69,13 @@ final class FavoriteVideoListViewModel: ObservableObject {
         let serial = requestSerial
         isLoading = true
         errorMessage = nil
-        defer { isLoading = false }
+        defer { if serial == requestSerial { isLoading = false } }
 
         do {
             let data = try await BiliAPI.shared.fetchFavoriteResources(
                 mediaId: folderId,
                 pn: 1,
-                ps: pageSize,
+                ps: Self.pageSize,
                 keyword: keyword,
                 order: sortOption.rawValue
             )
@@ -79,6 +84,8 @@ final class FavoriteVideoListViewModel: ObservableObject {
             videos = Self.videoItems(from: data.medias ?? [])
             hasMore = data.hasMore ?? false
             hasLoadedOnce = true
+            loadedSortOption = sortOption
+            loadedKeyword = keyword
         } catch {
             guard serial == requestSerial else { return }
             ErrorLogService.record(error, context: "加载收藏夹内容")
@@ -91,13 +98,13 @@ final class FavoriteVideoListViewModel: ObservableObject {
         guard hasMore, !isLoading, video.id == videos.last?.id else { return }
         isLoading = true
         let serial = requestSerial
-        defer { isLoading = false }
+        defer { if serial == requestSerial { isLoading = false } }
 
         do {
             let data = try await BiliAPI.shared.fetchFavoriteResources(
                 mediaId: folderId,
                 pn: currentPage + 1,
-                ps: pageSize,
+                ps: Self.pageSize,
                 keyword: keyword,
                 order: sortOption.rawValue
             )
@@ -112,6 +119,29 @@ final class FavoriteVideoListViewModel: ObservableObject {
         } catch {
             ErrorLogService.record(error, context: "加载更多收藏夹内容")
         }
+    }
+
+    func playbackSource(title: String) -> VideoPlaybackPlaylist.Source {
+        let folderId = folderId
+        let order = sortOption.rawValue
+        let canReuseList = loadedKeyword == "" && keyword
+            .isEmpty && loadedSortOption == sortOption && errorMessage == nil
+        let nextPage = canReuseList ? (hasMore ? currentPage + 1 : nil) : 1
+        return VideoPlaybackPlaylist.Source(
+            title: title,
+            videos: canReuseList ? videos : [],
+            nextPage: nextPage,
+            fetchPage: { page in
+                let data = try await BiliAPI.shared.fetchFavoriteResources(
+                    mediaId: folderId,
+                    pn: page,
+                    ps: Self.pageSize,
+                    keyword: "",
+                    order: order
+                )
+                return (Self.videoItems(from: data.medias ?? []), data.hasMore ?? false)
+            }
+        )
     }
 
     private static func videoItems(from medias: [FavoriteResourceItem]) -> [VideoItem] {
