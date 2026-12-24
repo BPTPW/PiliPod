@@ -30,6 +30,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private var bridge: LocalDASHHLSBridge?
     private var timeObserver: Any?
     private var observations: [NSKeyValueObservation] = []
+    var onPlaybackEnded: (@MainActor () -> Void)?
     private var endObserver: NSObjectProtocol?
     private var prepareTask: Task<Void, Never>?
     private var generation = 0
@@ -113,8 +114,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     private func observeFirstFrame() {
         firstFrameObservation = nil
-        guard startupDiagnostics != nil, let layer, let item = player.currentItem else { return }
-        let startup = startupDiagnostics
+        guard isLivePlayback || !isListenVideoModeActive,
+              let startup = startupDiagnostics, let layer, let item = player.currentItem
+        else { return }
         firstFrameObservation = layer.observe(\.isReadyForDisplay, options: [
             .initial,
             .new,
@@ -123,7 +125,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             Task { @MainActor in
                 guard let self, self.player.currentItem === item, self.layer === layer,
                       item.status == .readyToPlay, layer.isReadyForDisplay else { return }
-                startup?.recordFirstFrame()
+                startup.recordFirstFrame()
             }
         }
     }
@@ -197,7 +199,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     @MainActor
-    func setListenVideoModeActive(_ active: Bool) {
+    func setListenVideoModeActive(_ active: Bool, resumingStartup: PlaybackStartupDiagnostics?) {
         guard !isLivePlayback, isListenVideoModeActive != active else { return }
         isListenVideoModeActive = active
         configureBackgroundPlayback(allowsPlayback: playbackSettings.allowsBackgroundPlayback)
@@ -209,7 +211,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             initialSeekTime: position,
             shouldPlay: wantsPlayback,
             switchingMode: true,
-            startup: nil
+            startup: resumingStartup
         )
     }
 
@@ -274,9 +276,11 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             return
         }
         let hasAudioIndex = stream.audioURL.isFileURL ||
-            (stream.audioSegmentBase?.initialization != nil && stream.audioSegmentBase?.indexRange != nil)
+            (stream.audioSegmentBase?.initialization != nil && stream.audioSegmentBase?
+                .indexRange != nil)
         let hasVideoIndex = stream.videoURL.isFileURL ||
-            (stream.videoSegmentBase?.initialization != nil && stream.videoSegmentBase?.indexRange != nil)
+            (stream.videoSegmentBase?.initialization != nil && stream.videoSegmentBase?
+                .indexRange != nil)
         guard hasAudioIndex, audioOnly || hasVideoIndex else {
             startup?.failed = true
             fail(PlaybackError.missingSegmentIndex)
@@ -385,7 +389,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     func resume() {
         wantsPlayback = true
-        if player.currentItem?.status == .readyToPlay, pendingSeekTime == nil, !isSwitchingDASHItem {
+        if player.currentItem?.status == .readyToPlay, pendingSeekTime == nil,
+           !isSwitchingDASHItem
+        {
             player.playImmediately(atRate: Float(playbackRate))
         }
         publish()
@@ -408,7 +414,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     func seek(to time: TimeInterval) {
         seekRevision &+= 1
         let targetTime = max(time, 0)
-        if isSwitchingDASHItem || pendingSeekTime != nil || player.currentItem?.status != .readyToPlay {
+        if isSwitchingDASHItem || pendingSeekTime != nil || player.currentItem?
+            .status != .readyToPlay
+        {
             pendingSeekTime = targetTime
             if player.currentItem?.status == .readyToPlay { applyPendingSeekAndPlayback() }
             publish()
@@ -467,12 +475,15 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             object: item,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.handleEnd() }
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item else { return }
+                self.wantsPlayback = false
+                self.publish()
+                self.onPlaybackEnded?()
+            }
         }
         publish()
     }
-
-    private func handleEnd() { wantsPlayback = false; publish() }
 
     private func performSeek(to time: TimeInterval, completion: (() -> Void)? = nil) {
         resetListenVideoAudioAnalysis()
@@ -505,7 +516,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         }
         if let pendingSeekTime {
             let duration = player.currentItem?.duration.seconds ?? 0
-            let target = duration.isFinite && duration > 0 ? min(pendingSeekTime, duration) : pendingSeekTime
+            let target = duration
+                .isFinite && duration > 0 ? min(pendingSeekTime, duration) : pendingSeekTime
             performSeek(to: target, completion: startPlayback)
         } else {
             startPlayback()
@@ -775,7 +787,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
               isListenVideoModeActive, listenVideoAudioEnergyEnabled, bridge != nil,
               listenVideoAudioOutput == nil,
               let format = AVAudioFormat(
-                  commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false
+                  commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1,
+                  interleaved: false
               )
         else { return }
 
@@ -812,7 +825,8 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         else { return }
         listenVideoAudioTask = Task { @MainActor [weak self] in
             let sample = await analyzer.sample(from: output, at: time)
-            guard let self, !Task.isCancelled, self.listenVideoAudioAnalyzer === analyzer else { return }
+            guard let self, !Task.isCancelled,
+                  self.listenVideoAudioAnalyzer === analyzer else { return }
             self.listenVideoAudioTask = nil
             self.onListenVideoBandLevels?(sample.levels)
             self.onListenVideoAudioDiagnostics?(sample.diagnostics)
@@ -1049,8 +1063,8 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
             let server = try LoopbackHTTPServer.make(headers: headers)
             let audio: DASHRendition
             if stream.audioURL.isFileURL {
-                audio = .local(
-                    data: try Data(contentsOf: stream.audioURL, options: .mappedIfSafe),
+                audio = try .local(
+                    data: Data(contentsOf: stream.audioURL, options: .mappedIfSafe),
                     duration: localDuration(url: stream.audioURL)
                 )
             } else if let audioBase = stream.audioSegmentBase {
@@ -1062,21 +1076,28 @@ private final class LocalDASHHLSBridge: @unchecked Sendable {
             let base = server.baseURL
             let audioPlaylistURL = base.appendingPathComponent("audio.m3u8")
             let master = """
-                #EXTM3U
-                #EXT-X-VERSION:7
-                #EXT-X-STREAM-INF:BANDWIDTH=\(max(stream.audioBitrate, 1)),CODECS="\(stream.audioCodec)"
-                \(audioPlaylistURL.absoluteString)
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-STREAM-INF:BANDWIDTH=\(max(stream.audioBitrate, 1)),CODECS="\(stream.audioCodec)"
+            \(audioPlaylistURL.absoluteString)
 
-                """
+            """
             server.add(path: "/master.m3u8", route: .data(Data(master.utf8)))
             audio.prefetch(prefix: "a", into: server, time: initialSeekTime)
             server.add(
                 path: "/audio.m3u8",
-                route: .data(audio.playlist(base: base, prefix: "a", initialSeekTime: initialSeekTime))
+                route: .data(audio.playlist(
+                    base: base,
+                    prefix: "a",
+                    initialSeekTime: initialSeekTime
+                ))
             )
             audio.register(prefix: "a", into: server)
             try await server.start()
-            return LocalDASHHLSBridge(server: server, playlistURL: base.appendingPathComponent("master.m3u8"))
+            return LocalDASHHLSBridge(
+                server: server,
+                playlistURL: base.appendingPathComponent("master.m3u8")
+            )
         }
         if stream.videoURL.isFileURL && stream.audioURL.isFileURL,
            stream.videoSegmentBase == nil, stream.audioSegmentBase == nil
@@ -1558,9 +1579,9 @@ private final class LoopbackHTTPServer: @unchecked Sendable {
             "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nCache-Control: no-store\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"; var response =
             Data(head.utf8); response.append(data); c
                 .send(content: response, completion: .contentProcessed { [weak self] _ in
-                c.cancel()
-                self?.requests.connections[ObjectIdentifier(c)] = nil
-            })
+                    c.cancel()
+                    self?.requests.connections[ObjectIdentifier(c)] = nil
+                })
     }
 
     deinit { stop() }

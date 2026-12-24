@@ -140,7 +140,43 @@ struct VideoDetailPage: View {
         case rotatedLandscape
     }
 
-    @State var viewModel: VideoDetailViewModel
+    @Observable
+    fileprivate final class CurrentPlayback {
+        var video: VideoItem
+        var model: VideoDetailViewModel
+        var isSwitchingPage = false
+
+        init(video: VideoItem, model: VideoDetailViewModel) {
+            self.video = video
+            self.model = model
+        }
+    }
+
+    private struct ListenVideoContent<Content: View>: View {
+        let playback: CurrentPlayback
+        @ViewBuilder let content: (VideoItem, VideoDetailViewModel) -> Content
+
+        var body: some View {
+            content(playback.video, playback.model)
+        }
+    }
+
+    @State private var currentPlayback: CurrentPlayback
+    var viewModel: VideoDetailViewModel { currentPlayback.model }
+    private var video: VideoItem { currentPlayback.video }
+    @State private var playlist: VideoPlaybackPlaylist
+    @State private var startPosition: VideoDetailViewModel.StartPosition = .resumeHistory
+    @State private var isPlaylistPresented = false
+    @State private var playlistIsOnScreen = false
+    @State private var playlistDetent = VideoPlaybackPlaylistDrawer.collapsedDetent
+    @State private var isPlaybackPageVisible = false
+    @State private var isOtherSheetActive = false
+    @State private var isStreamInfoPresented = false
+    @State private var isCommentComposerPresented = false
+    @State private var playlistLoadID = UUID()
+    @State private var videoLoadTask: Task<Void, Never>?
+    @State private var pageSwitchTask: Task<Void, Never>?
+    @State private var waitingForPlaylist = false
     @State private var isVideoDetailExpanded = false
     @State private var isFavoriteSheetPresented = false
     @State private var favoriteFolders: [FavoriteFolderItem] = []
@@ -189,7 +225,7 @@ struct VideoDetailPage: View {
     @StateObject private var audioSessionManager = VideoPlaybackAudioSessionManager()
 #endif
 
-    let video: VideoItem
+    private let initialBVID: String
     let preload: VideoDetailPreload?
     let namespace: Namespace.ID
     let onBack: () -> Void
@@ -199,7 +235,7 @@ struct VideoDetailPage: View {
     // interactive pop gesture has an uncontested edge-pan area.
     private let nonFullscreenBackSwipeReservedWidth: CGFloat = 32
 
-    private var heroID: String { "videoHero.\(video.bvid)" }
+    private var heroID: String { "videoHero.\(initialBVID)" }
     private var progressSegments: [ProgressSegment] {
         let duration = resolvedVideoDuration
         guard duration > 0, sponsorBlockSettings.isEnabled else { return [] }
@@ -318,6 +354,27 @@ struct VideoDetailPage: View {
         return viewModel.videoPages.first
     }
 
+    private var hasPlaylist: Bool {
+        playlist.isAvailable(bvid: video.bvid, pages: viewModel.videoPages)
+    }
+
+    private func adjacentTrack(_ direction: VideoPlaybackPlaylist.Direction) -> VideoPlaybackPlaylist.Target? {
+        guard !isClosing, !currentPlayback.isSwitchingPage,
+              viewModel.dashStream != nil || viewModel.error != nil else { return nil }
+        return playlist.adjacent(
+            direction, bvid: video.bvid, cid: viewModel.cid,
+            pages: viewModel.videoPages.sorted { $0.page < $1.page }
+        )
+    }
+
+    private var previousTrackAction: (() -> Void)? {
+        adjacentTrack(.previous) == nil ? nil : { playAdjacentTrack(.previous) }
+    }
+
+    private var nextTrackAction: (() -> Void)? {
+        adjacentTrack(.next) == nil ? nil : { playAdjacentTrack(.next) }
+    }
+
     private var isFullscreen: Bool { fullscreenMode != .inline }
 
     private func expandedPlayerHeight(for size: CGSize) -> CGFloat {
@@ -328,39 +385,76 @@ struct VideoDetailPage: View {
 
     init(
         video: VideoItem, preload: VideoDetailPreload? = nil,
+        playbackSource: VideoPlaybackPlaylist.Source? = nil,
         namespace: Namespace.ID, onBack: @escaping () -> Void
     ) {
         self.preload = preload
-        self.video = video
+        initialBVID = video.bvid
+        _playlist = State(initialValue: VideoPlaybackPlaylist(source: playbackSource))
         self.namespace = namespace
         self.onBack = onBack
-        _viewModel = State(initialValue: VideoDetailViewModel(
-            bvid: video.bvid,
-            cid: video.cid ?? 0,
-            title: video.title,
-            cover: video.cover,
-            initialSeekTime: video.progressSeconds.map(TimeInterval.init)
+        _currentPlayback = State(initialValue: CurrentPlayback(
+            video: video,
+            model: VideoDetailViewModel(
+                bvid: video.bvid,
+                cid: video.cid ?? 0,
+                title: video.title,
+                cover: video.cover,
+                initialSeekTime: video.progressSeconds.map(TimeInterval.init)
+            )
         ))
     }
 
     var body: some View {
-        @Bindable var bindableViewModel = viewModel
-        GeometryReader { geo in
+        observedPlaybackLayout
+            .navigationDestination(item: afterPlaylistDismisses($selectedRelatedVideo, hidden: nil)) { relatedVideo in
+                if #available(iOS 18.0, *) {
+                    VideoDetailPage(
+                        video: relatedVideo,
+                        namespace: namespace,
+                        onBack: { selectedRelatedVideo = nil }
+                    )
+                    .navigationTransition(
+                        .zoom(sourceID: "videoHero.\(relatedVideo.bvid)", in: namespace)
+                    )
+                } else {
+                    VideoDetailPage(
+                        video: relatedVideo,
+                        namespace: namespace,
+                        onBack: { selectedRelatedVideo = nil }
+                    )
+                }
+            }
+            .navigationDestination(item: afterPlaylistDismisses($offlineCachePrefill, hidden: nil)) { prefill in
+                OfflineCacheView(initialPrefill: prefill)
+            }
+            .navigationDestination(item: afterPlaylistDismisses($selectedUserSpaceRoute, hidden: nil)) { route in
+                UserSpaceView(
+                    mid: route.mid,
+                    fromViewAid: route.fromViewAid,
+                    onBack: { selectedUserSpaceRoute = nil }
+                )
+            }
+    }
+
+    private var playbackLayout: some View {
+        let model = viewModel
+        return GeometryReader { geo in
             let expandedHeight = expandedPlayerHeight(for: geo.size)
             let collapseRange = max(0, expandedHeight - geo.size.width * 3 / 4)
             let inlineHeight = expandedHeight - playerCollapseFraction * collapseRange
             ZStack {
                 VStack(spacing: 0) {
                     // DASH 播放器
-                    if let stream = bindableViewModel.dashStream, let
-                        player = bindableViewModel.player
+                    if let stream = model.dashStream, let
+                        player = model.player
                     {
                         VideoDetailPlayerSurfaceView(
                             stream: stream,
                             player: player,
                             startupCover: player.startupDiagnostics === viewModel.initialStartup
                                 ? video.cover : nil,
-                            playerViewID: bindableViewModel.currentPlayerViewID,
+                            playerViewID: model.currentPlayerViewID,
                             containerSize: geo.size,
                             inlineHeight: inlineHeight,
                             safeAreaInsets: geo.safeAreaInsets,
@@ -369,23 +463,23 @@ struct VideoDetailPage: View {
                             verticalBrightnessDragSensitivity: verticalBrightnessDragSensitivity,
                             progressSegments: progressSegments,
                             progressBarStyle: progressBarStyle,
-                            danmakuElements: bindableViewModel.danmakuElements,
+                            danmakuElements: model.danmakuElements,
                             danmakuOverlayConfig: fullscreenAwareDanmakuConfig,
-                            qualityOptions: bindableViewModel.qualityOptions,
-                            selectedQualityCode: bindableViewModel.selectedQualityCode,
-                            selectedPlaybackRate: bindableViewModel.selectedPlaybackRate,
+                            qualityOptions: model.qualityOptions,
+                            selectedQualityCode: model.selectedQualityCode,
+                            selectedPlaybackRate: model.selectedPlaybackRate,
                             supportsDolby: stream.supportsDolby,
-                            isDolbyEnabled: bindableViewModel.isDolbyEnabled,
+                            isDolbyEnabled: model.isDolbyEnabled,
                             onToggleDolby: {
                                 Task { @MainActor in
-                                    await bindableViewModel.toggleDolby()
+                                    await model.toggleDolby()
                                 }
                             },
-                            subtitleOptions: bindableViewModel.playerInfo?.subtitle?.subtitles ?? [],
-                            videoTitle: bindableViewModel.title,
+                            subtitleOptions: model.playerInfo?.subtitle?.subtitles ?? [],
+                            videoTitle: model.title,
                             showsSponsorButton: showsSponsorButton,
                             showsSponsorInfoButton: showsSponsorInfoButton,
-                            videoShotMetadata: bindableViewModel.videoShotMetadata,
+                            videoShotMetadata: model.videoShotMetadata,
                             manualSkipTitle: manualSkipSegment?.displayTitle,
                             previewDraftInfo: previewDraftSegment.map {
                                 VideoPlayerPreviewDraftInfo(
@@ -421,9 +515,10 @@ struct VideoDetailPage: View {
                             onReloadVideo: {
                                 Task { @MainActor in
                                     do {
-                                        try await bindableViewModel.reloadCurrentVideoPreservingPlaybackState()
+                                        try await model.reloadCurrentVideoPreservingPlaybackState()
                                         syncSystemMediaControl(reason: "video-reloaded")
                                     } catch {
+                                        guard model === viewModel, !(error is CancellationError) else { return }
                                         toastMessage = error.localizedDescription
                                     }
                                 }
@@ -436,11 +531,11 @@ struct VideoDetailPage: View {
                             },
                             onSelectQuality: { code in
                                 Task { @MainActor in
-                                    await bindableViewModel.switchQuality(to: code)
+                                    await model.switchQuality(to: code)
                                 }
                             },
                             onSelectPlaybackRate: { rate in
-                                bindableViewModel.setPlaybackRate(rate)
+                                model.setPlaybackRate(rate)
                             },
                             onManualSkip: {
                                 if let manualSkipSegment {
@@ -458,15 +553,14 @@ struct VideoDetailPage: View {
                                 if PreviewSamples.isActive { return }
                                 #endif
                                 Task {
-                                    await bindableViewModel.preloadDanmakuIfNeeded(currentTime: currentTime)
+                                    await model.preloadDanmakuIfNeeded(currentTime: currentTime)
                                 }
                             },
                             onPreviewDraftFinished: {
                                 previewDraftSegmentID = nil
                             },
-                            onPlaybackEnded: {
-                                pausePlayback(player: player)
-                            },
+                            showsNextTrack: hasPlaylist,
+                            onNextTrack: nextTrackAction,
                             onToggleFullscreen: {
                                 toggleFullscreenManually()
                             },
@@ -474,8 +568,11 @@ struct VideoDetailPage: View {
                             isDanmakuEnabled: $isDanmakuEnabled,
                             selectedSubtitleID: $selectedSubtitleID,
                             isFullscreen: isFullscreen,
-                            isPortraitFullscreen: fullscreenMode == .portrait
+                            isPortraitFullscreen: fullscreenMode == .portrait,
+                            streamInfoPresented: afterPlaylistDismisses($isStreamInfoPresented, hidden: false),
+                            onStreamInfoDismissed: otherSheetDidDismiss
                         )
+                        .id(video.bvid)
                     } else {
                         // 加载状态：先展示封面，保证卡片→详情的 Hero 动画有目标视图
                         ZStack {
@@ -495,12 +592,12 @@ struct VideoDetailPage: View {
                             .matchedGeometryEffect(id: heroID, in: namespace)
 
                             VStack(spacing: 12) {
-                                if bindableViewModel.isLoading {
+                                if model.isLoading {
                                     PlayerLoadingOverlay(
                                         isVisible: true,
                                         speedBytesPerSecond: 0
                                     )
-                                } else if bindableViewModel.error != nil {
+                                } else if model.error != nil {
                                     Image(systemName: "exclamationmark.triangle")
                                         .font(.system(size: 32))
                                         .foregroundColor(.white)
@@ -533,12 +630,13 @@ struct VideoDetailPage: View {
                             VStack(spacing: 0) {
                                 tabBar
                                 tabContent(width: geo.size.width, collapseRange: collapseRange)
+                                    .id(video.bvid)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .background(Color(.systemBackground))
 
-                            if let player = bindableViewModel.player, showsSponsorSubmitSheet {
+                            if let player = model.player, showsSponsorSubmitSheet {
                                 SponsorBlockSubmitDrawer(
                                     segments: $sponsorDraftSegments,
                                     errorText: sponsorSubmitErrorText,
@@ -610,9 +708,7 @@ struct VideoDetailPage: View {
                                         }
                                     },
                                     onSelect: { page in
-                                        Task { @MainActor in
-                                            await switchVideoPage(to: page)
-                                        }
+                                        switchVideoPage(to: page)
                                     }
                                 )
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -629,30 +725,30 @@ struct VideoDetailPage: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isFullscreen ? .center : .top)
                 .background {
-                    NativeListenVideoSheetPresenter(isPresented: $isListenVideoPresented) {
-                        Group {
-                    if let player = bindableViewModel.player {
-                        ListenVideoPlayerSheet(
-                            player: player,
-                            coverURL: URL(string: bindableViewModel.cover),
-                            title: bindableViewModel.title.isEmpty ? video.title : bindableViewModel.title,
-                            artist: bindableViewModel.videoDetail?.owner.name ?? video.uploader,
-                            segments: progressSegments,
-                            onDismiss: {
-                                isListenVideoPresented = false
-                            },
-                            onTogglePlayPause: {
-                                togglePlayback(player: player)
-                            },
-                            onSeek: { time in
-                                seekPlayback(to: time, player: player)
+                    NativeListenVideoSheetPresenter(
+                        isPresented: afterPlaylistDismisses($isListenVideoPresented, hidden: false),
+                        onDismiss: otherSheetDidDismiss
+                    ) {
+                        ListenVideoContent(playback: currentPlayback) { video, model in
+                            if let player = model.player {
+                                ListenVideoPlayerSheet(
+                                    player: player,
+                                    coverURL: URL(string: model.cover),
+                                    title: currentTrackTitle,
+                                    artist: model.videoDetail?.owner.name ?? video.uploader,
+                                    segments: progressSegments,
+                                    onDismiss: { isListenVideoPresented = false },
+                                    onTogglePlayPause: { togglePlayback(player: player) },
+                                    onSeek: { seekPlayback(to: $0, player: player) },
+                                    onPreviousTrack: previousTrackAction,
+                                    onNextTrack: nextTrackAction,
+                                    trackCID: model.cid
+                                )
                             }
-                        )
-                    }
                         }
                     }
                 }
-                .sheet(isPresented: $isFavoriteSheetPresented) {
+                .sheet(isPresented: afterPlaylistDismisses($isFavoriteSheetPresented, hidden: false), onDismiss: otherSheetDidDismiss) {
                     FavoriteFolderSheet(
                         folders: $favoriteFolders,
                         selectedIds: $favoriteSelectedIds,
@@ -664,7 +760,7 @@ struct VideoDetailPage: View {
                             let delIds = favoriteInitiallySelectedIds.subtracting(favoriteSelectedIds)
 
                             Task {
-                                await bindableViewModel.applyFavoriteSelection(
+                                await model.applyFavoriteSelection(
                                     addMediaIds: Array(addIds),
                                     delMediaIds: Array(delIds),
                                     finalSelectedIds: favoriteSelectedIds
@@ -677,7 +773,7 @@ struct VideoDetailPage: View {
                             favoriteIsLoading = true
                             Task {
                                 do {
-                                    let folders = try await bindableViewModel.fetchFavoriteFoldersForCurrentUser()
+                                    let folders = try await model.fetchFavoriteFoldersForCurrentUser()
                                     await MainActor.run {
                                         favoriteFolders = folders
                                         let preselected = Set(
@@ -700,7 +796,7 @@ struct VideoDetailPage: View {
                     )
                     .presentationDetents([.medium, .large])
                 }
-                .sheet(isPresented: $isDanmakuSettingsPresented) {
+                .sheet(isPresented: afterPlaylistDismisses($isDanmakuSettingsPresented, hidden: false), onDismiss: otherSheetDidDismiss) {
                     DanmakuSettingsSheet(
                         config: $danmakuConfig,
                         isDanmakuEnabled: $isDanmakuEnabled,
@@ -708,9 +804,9 @@ struct VideoDetailPage: View {
                     )
                     .presentationDetents([.medium, .large])
                 }
-                .sheet(isPresented: $isDanmakuListPresented) {
+                .sheet(isPresented: afterPlaylistDismisses($isDanmakuListPresented, hidden: false), onDismiss: otherSheetDidDismiss) {
                     DanmakuListSheet(
-                        viewModel: bindableViewModel,
+                        viewModel: model,
                         videoDuration: resolvedVideoDuration,
                         blockLevel: $danmakuListBlockLevel,
                         onClose: { isDanmakuListPresented = false }
@@ -718,7 +814,7 @@ struct VideoDetailPage: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }
-                .sheet(isPresented: $showsSponsorList) {
+                .sheet(isPresented: afterPlaylistDismisses($showsSponsorList, hidden: false), onDismiss: otherSheetDidDismiss) {
                     NavigationStack {
                         SponsorBlockSegmentsSheet(
                             segments: allSponsorSegments,
@@ -732,7 +828,7 @@ struct VideoDetailPage: View {
                                 changeSponsorCategory(for: segment, to: category)
                             },
                             onSkipToSegmentEnd: { segment in
-                                if let player = bindableViewModel.player {
+                                if let player = model.player {
                                     skipToSponsorSegmentEnd(segment, player: player)
                                 }
                             }
@@ -741,7 +837,7 @@ struct VideoDetailPage: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }
-                .sheet(item: $activeSharePayload) { payload in
+                .sheet(item: afterPlaylistDismisses($activeSharePayload, hidden: nil), onDismiss: otherSheetDidDismiss) { payload in
                     ActivityShareSheet(activityItems: payload.items)
                 }
 
@@ -765,6 +861,75 @@ struct VideoDetailPage: View {
             .background(NavigationPopGestureEnabler())
             .allowsHitTesting(!isClosing)
         }
+    }
+
+    private var requestsOtherSheet: Bool {
+        isListenVideoPresented || isFavoriteSheetPresented || isDanmakuSettingsPresented
+            || isDanmakuListPresented || showsSponsorList || activeSharePayload != nil
+            || isStreamInfoPresented || isCommentComposerPresented
+    }
+
+    private var shouldShowPlaylist: Bool {
+        playlist.title != nil && isPlaybackPageVisible && !isFullscreen && !isClosing
+            && !showsVideoPageDrawer && !showsSponsorSubmitSheet
+            && selectedRelatedVideo == nil && selectedUserSpaceRoute == nil && offlineCachePrefill == nil
+            && !requestsOtherSheet && !isOtherSheetActive
+    }
+
+    private var playbackWithPlaylist: some View {
+        playbackLayout
+            .sheet(isPresented: $isPlaylistPresented, onDismiss: playlistDidDismiss) {
+                if let title = playlist.title {
+                    VideoPlaybackPlaylistDrawer(
+                        title: title,
+                        playlist: playlist,
+                        selection: $playlistDetent,
+                        currentVideo: { currentPlayback.video },
+                        onSelect: { playPlaylistVideo($0, fromEnd: false) },
+                        onRetry: { playlistLoadID = UUID() }
+                    )
+                }
+            }
+            .onChange(of: requestsOtherSheet) { _, requested in
+                if requested { isOtherSheetActive = true }
+            }
+            .onChange(of: shouldShowPlaylist, initial: true) { _, _ in
+                updatePlaylistPresentation()
+            }
+    }
+
+    private func afterPlaylistDismisses<Value>(_ binding: Binding<Value>, hidden: Value) -> Binding<Value> {
+        Binding(
+            get: { playlistIsOnScreen ? hidden : binding.wrappedValue },
+            set: { binding.wrappedValue = $0 }
+        )
+    }
+
+    private func updatePlaylistPresentation() {
+        if shouldShowPlaylist {
+            guard !playlistIsOnScreen else { return }
+            playlistIsOnScreen = true
+            isPlaylistPresented = true
+        } else {
+            isPlaylistPresented = false
+        }
+    }
+
+    private func playlistDidDismiss() {
+        playlistIsOnScreen = false
+        if isClosing {
+            onBack()
+        } else {
+            updatePlaylistPresentation()
+        }
+    }
+
+    private func otherSheetDidDismiss() {
+        isOtherSheetActive = false
+    }
+
+    private var playbackPreferences: some View {
+        playbackWithPlaylist
 #if canImport(UIKit)
         .background {
             if isFullscreen {
@@ -776,6 +941,7 @@ struct VideoDetailPage: View {
 #endif
         .onAppear {
             isClosing = false
+            isPlaybackPageVisible = true
             ManualPictureInPictureCoordinator.shared.stopIfNeeded()
             danmakuConfig = DanmakuConfigStore.load()
             isDanmakuEnabled = danmakuConfig.isEnabled
@@ -836,80 +1002,41 @@ struct VideoDetailPage: View {
         .onChange(of: viewModel.playerInfo?.subtitle?.subtitles?.map(\.id)) { _, _ in
             applyDefaultSubtitleSelectionIfNeeded()
         }
-        .task {
-            #if DEBUG
-            if PreviewSamples.isActive {
-                bindableViewModel.videoDetail = PreviewSamples.detail
-                bindableViewModel.aid = PreviewSamples.detail.aid
-                bindableViewModel.cid = PreviewSamples.detail.cid
-                bindableViewModel.videoPages = PreviewSamples.pages
-                bindableViewModel.dashStream = PreviewSamples.stream
-                bindableViewModel.selectedQualityCode = 80
-                bindableViewModel.relatedVideos = Array(PreviewSamples.videos.dropFirst())
-                bindableViewModel.danmakuElements = PreviewSamples.danmaku
-                bindableViewModel.skipSegments = PreviewSamples.skipSegments
-                cachedIntroDescriptionText = AttributedString(PreviewSamples.detail.desc)
-                onlineTotal = "136"
-                return
-            }
-            #endif
-            sponsorBlockSettings = SponsorBlockSettingsStore.load()
-            sponsorSegmentVotes = [:]
-            sponsorSegmentCategoryOverrides = [:]
-#if canImport(UIKit)
-            configureAudioSessionHandlers()
-#endif
-            await bindableViewModel.loadVideoData(preload: preload)
-            refreshCachedIntroDescription()
-            ensureSponsorSegmentsLoadedIfNeeded()
-#if canImport(UIKit)
-            audioSessionManager.activate()
-            if let player = bindableViewModel.player {
-                Task { @MainActor in
-                    await syncSystemMediaControlWhenPlaybackStarts(player: player)
-                }
-            }
-#endif
+    }
 
-            // 加载完成后启动历史上报
-            if bindableViewModel.dashStream != nil, !bindableViewModel.isPlayingOfflineCache {
-                bindableViewModel.startHistoryReporting()
-            }
-
-            // The player endpoint's online_count is not the display value used
-            // by the video page. Poll the dedicated endpoint while this page is visible.
-            while !Task.isCancelled {
-                let currentCID = bindableViewModel.cid
-                if currentCID > 0 {
-                    do {
-                        onlineTotal = try await BiliAPI.shared.fetchVideoOnlineTotal(
-                            bvid: video.bvid,
-                            cid: currentCID
-                        )
-                    } catch {
-                        // Keep the last successful value when a refresh fails.
-                    }
-                }
-
-                do {
-                    try await Task.sleep(for: .seconds(30))
-                } catch {
-                    break
-                }
-            }
+    private var playbackLifecycle: some View {
+        let model = viewModel
+        return playbackPreferences
+        .task(id: playlistLoadID) {
+            await loadPlaylist()
         }
-        .task(id: bindableViewModel.player?.recoveryID) {
-            guard let id = bindableViewModel.player?.recoveryID else { return }
+        .task {
+            await startPlayback(model)
+        }
+        .task(id: model.cid) {
+            await pollOnlineTotal(for: model)
+        }
+        .task(id: model.player?.recoveryID) {
+            guard let id = model.player?.recoveryID else { return }
             do {
-                try await bindableViewModel.recoverPlaybackAfterBackground(id: id)
+                try await model.recoverPlaybackAfterBackground(id: id)
             } catch {
                 guard !Task.isCancelled, !(error is CancellationError),
-                      bindableViewModel.player?.recoveryID == id else { return }
+                      model.player?.recoveryID == id else { return }
                 toastMessage = error.localizedDescription
             }
         }
         .onDisappear {
-            if let player = bindableViewModel.player {
+            isPlaybackPageVisible = false
+            waitingForPlaylist = false
+            videoLoadTask?.cancel()
+            videoLoadTask = nil
+            pageSwitchTask?.cancel()
+            pageSwitchTask = nil
+            currentPlayback.isSwitchingPage = false
+            if let player = model.player {
+                player.onPlaybackEnded = nil
+                player.onPlaybackStartedOrFailed = nil
                 let isRetainedForPictureInPicture =
                     ManualPictureInPictureCoordinator.shared.isRetaining(player)
                 // Capture the final position before AVPlayer releases its item.
@@ -918,7 +1045,7 @@ struct VideoDetailPage: View {
                    selectedRelatedVideo == nil,
                    selectedUserSpaceRoute == nil
                 {
-                    bindableViewModel.stopHistoryReporting(with: player)
+                    model.stopHistoryReporting(with: player)
                 }
                 if !isRetainedForPictureInPicture {
                     player.stop()
@@ -926,7 +1053,7 @@ struct VideoDetailPage: View {
                 player.setListenVideoModeActive(false)
             }
 #if canImport(UIKit)
-            if let player = bindableViewModel.player,
+            if let player = model.player,
                !ManualPictureInPictureCoordinator.shared.isRetaining(player)
             {
                 audioSessionManager.deactivate()
@@ -934,6 +1061,10 @@ struct VideoDetailPage: View {
             setIdleTimerDisabled(false)
 #endif
         }
+    }
+
+    private var playbackNavigation: some View {
+        playbackLifecycle
         .onChange(of: selectedRelatedVideo?.bvid) { oldValue, newValue in
             guard oldValue != nil, newValue == nil else { return }
 
@@ -969,6 +1100,10 @@ struct VideoDetailPage: View {
         .toolbar(.hidden, for: .tabBar)
         .toast(message: $toastMessage)
         .statusBarHidden(isFullscreen)
+    }
+
+    private var observedPlaybackLayout: some View {
+        playbackNavigation
 #if canImport(UIKit)
             .onReceive(NotificationCenter.default.publisher(
                 for: UIDevice.orientationDidChangeNotification
@@ -978,8 +1113,14 @@ struct VideoDetailPage: View {
             .onChange(of: viewModel.selectedPlaybackRate) { _, _ in
                 syncSystemMediaControl(reason: "playback-rate-changed")
             }
-            .onChange(of: viewModel.title) { _, _ in
+            .onChange(of: currentTrackTitle) { _, _ in
                 syncSystemMediaControl(reason: "title-changed")
+            }
+            .onChange(of: previousTrackAction != nil) { _, _ in
+                syncSystemMediaControl(reason: "previous-track-availability-changed")
+            }
+            .onChange(of: nextTrackAction != nil) { _, _ in
+                syncSystemMediaControl(reason: "next-track-availability-changed")
             }
             .onChange(of: viewModel.videoDetail?.owner.name ?? video.uploader) { _, _ in
                 syncSystemMediaControl(reason: "artist-changed")
@@ -1005,34 +1146,6 @@ struct VideoDetailPage: View {
                 handleDidBecomeActive()
             }
 #endif
-            .navigationDestination(item: $selectedRelatedVideo) { relatedVideo in
-                if #available(iOS 18.0, *) {
-                    VideoDetailPage(
-                        video: relatedVideo,
-                        namespace: namespace,
-                        onBack: { selectedRelatedVideo = nil }
-                    )
-                    .navigationTransition(
-                        .zoom(sourceID: "videoHero.\(relatedVideo.bvid)", in: namespace)
-                    )
-                } else {
-                    VideoDetailPage(
-                        video: relatedVideo,
-                        namespace: namespace,
-                        onBack: { selectedRelatedVideo = nil }
-                    )
-                }
-            }
-            .navigationDestination(item: $offlineCachePrefill) { prefill in
-                OfflineCacheView(initialPrefill: prefill)
-            }
-            .navigationDestination(item: $selectedUserSpaceRoute) { route in
-                UserSpaceView(
-                    mid: route.mid,
-                    fromViewAid: route.fromViewAid,
-                    onBack: { selectedUserSpaceRoute = nil }
-                )
-            }
     }
 
     private var fullscreenAwareDanmakuConfig: DanmakuEngineConfig {
@@ -1263,6 +1376,7 @@ struct VideoDetailPage: View {
             introContent: {
                 introTabContent
                     .environment(\.videoDetailScrollLayout, scrollLayout(for: .intro, range: collapseRange))
+                    .contentMargins(.bottom, playlist.title == nil ? 0 : 64, for: .scrollContent)
             },
             commentsContent: {
                 VideoCommentsTabView(
@@ -1274,10 +1388,13 @@ struct VideoDetailPage: View {
                             mid: mid,
                             fromViewAid: viewModel.aid > 0 ? viewModel.aid : nil
                         )
-                    }
+                    },
+                    composerPresented: afterPlaylistDismisses($isCommentComposerPresented, hidden: false),
+                    onComposerDismissed: otherSheetDidDismiss
                 )
                 .environment(\.videoDetailScrollLayout, scrollLayout(for: .comments, range: collapseRange))
                 .contentMargins(.horizontal, 0, for: .scrollContent)
+                .contentMargins(.bottom, playlist.title == nil ? 0 : 64, for: .scrollContent)
                 .background(Color(.systemBackground))
             }
         )
@@ -1406,9 +1523,7 @@ struct VideoDetailPage: View {
                         }
                     },
                     onSelectPage: { page in
-                        Task { @MainActor in
-                            await switchVideoPage(to: page)
-                        }
+                        switchVideoPage(to: page)
                     },
                     onStripDragStateChange: { isDragging in
                         isDraggingIntroStrip = isDragging
@@ -1635,17 +1750,230 @@ struct VideoDetailPage: View {
         showsSponsorSubmitSheet = true
     }
 
-    @MainActor
-    private func switchVideoPage(to page: VideoPageListItem) async {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
-            showsVideoPageDrawer = false
+    private var currentTrackTitle: String {
+        if viewModel.videoPages.count > 1, let page = currentVideoPage, !page.part.isEmpty {
+            return page.part
         }
-        await viewModel.switchToPage(page)
+        return viewModel.title.isEmpty ? video.title : viewModel.title
+    }
+
+    private func playAdjacentTrack(_ direction: VideoPlaybackPlaylist.Direction) {
+        guard let target = adjacentTrack(direction) else { return }
+        waitingForPlaylist = false
+        switch target {
+        case .page(let page):
+            switchVideoPage(to: page, shouldPlay: true)
+        case .video(let video, let fromEnd):
+            playPlaylistVideo(video, fromEnd: fromEnd)
+        }
+    }
+
+    private func handlePlaybackEnded(player: PlaybackSession) {
+        guard !isClosing, !currentPlayback.isSwitchingPage,
+              selectedRelatedVideo == nil, selectedUserSpaceRoute == nil else { return }
+
+        if nextTrackAction != nil {
+            playAdjacentTrack(.next)
+        } else if playlist.nextPage != nil, playlist.loadError == nil {
+            waitingForPlaylist = true
+        } else {
+            pausePlayback(player: player)
+        }
+#if canImport(UIKit)
+        syncSystemMediaControl(reason: "track-ended")
+#endif
+    }
+
+    private func playPlaylistVideo(_ item: VideoItem, fromEnd: Bool) {
+        guard item.bvid != video.bvid, !isClosing, !currentPlayback.isSwitchingPage else { return }
+        waitingForPlaylist = false
+        if let player = viewModel.player {
+            player.onPlaybackEnded = nil
+            player.onPlaybackStartedOrFailed = nil
+            viewModel.stopHistoryReporting(with: player)
+            player.stop()
+            viewModel.player = nil
+        }
+
+        let next = VideoDetailViewModel(
+            bvid: item.bvid, title: item.title, cover: item.cover
+        )
+        next.selectedPlaybackRate = viewModel.selectedPlaybackRate
+        if isListenVideoPresented {
+            next.player?.setListenVideoModeActive(true)
+        }
+#if canImport(UIKit)
+        if UIApplication.shared.applicationState == .background {
+            next.player?.didEnterBackground()
+        }
+        audioSessionManager.activate()
+#endif
+        let position: VideoDetailViewModel.StartPosition = fromEnd ? .lastPage : .firstPage
+        startPosition = position
+        currentPlayback.video = item
+        currentPlayback.model = next
+        cachedIntroDescriptionText = AttributedString("")
+        onlineTotal = nil
+        selectedTab = .intro
+        playerCollapseFraction = 0
+        isVideoDetailExpanded = false
+        selectedSubtitleID = nil
+        showsVideoPageDrawer = false
+        showsSponsorList = false
+        showsSponsorSubmitSheet = false
+        sponsorDraftSegments = []
+        sponsorSubmitErrorText = nil
+        sponsorSegmentVotes = [:]
+        sponsorSegmentCategoryOverrides = [:]
+        previewDraftSegmentID = nil
         skippedSponsorSegmentIDs = []
         hiddenManualSponsorSegmentIDs = []
         manualSkipSegment = nil
+        shouldResumeAfterBackgroundPause = false
+        backgroundPauseRestoreTime = nil
+#if canImport(UIKit)
+        syncSystemMediaControl(reason: "playlist-video-changed")
+#endif
+        videoLoadTask?.cancel()
+        videoLoadTask = Task { @MainActor in
+            await loadCurrentVideo(next, from: position)
+            if !Task.isCancelled, next === viewModel {
+                videoLoadTask = nil
+            }
+        }
+    }
+
+    private func loadPlaylist() async {
+        await playlist.loadRemainingVideos {
+            if waitingForPlaylist, nextTrackAction != nil {
+                playAdjacentTrack(.next)
+            }
+#if canImport(UIKit)
+            syncSystemMediaControl(reason: "playlist-page-loaded")
+#endif
+        }
+        guard !Task.isCancelled, waitingForPlaylist else { return }
+        waitingForPlaylist = false
+#if canImport(UIKit)
+        syncSystemMediaControl(reason: "playlist-load-finished")
+#endif
+    }
+
+    private func startPlayback(_ model: VideoDetailViewModel) async {
+        #if DEBUG
+        if PreviewSamples.isActive {
+            model.videoDetail = PreviewSamples.detail
+            model.aid = PreviewSamples.detail.aid
+            model.cid = PreviewSamples.detail.cid
+            model.videoPages = PreviewSamples.pages
+            model.dashStream = PreviewSamples.stream
+            model.selectedQualityCode = 80
+            model.relatedVideos = Array(PreviewSamples.videos.dropFirst())
+            model.danmakuElements = PreviewSamples.danmaku
+            model.skipSegments = PreviewSamples.skipSegments
+            cachedIntroDescriptionText = AttributedString(PreviewSamples.detail.desc)
+            onlineTotal = "136"
+            return
+        }
+        #endif
+        await loadCurrentVideo(model, from: startPosition)
+    }
+
+    private func pollOnlineTotal(for model: VideoDetailViewModel) async {
+#if DEBUG
+        if PreviewSamples.isActive { return }
+#endif
+        // The player endpoint's online_count is not the display value used
+        // by the video page. Poll the dedicated endpoint while this page is visible.
+        while !Task.isCancelled {
+            let currentCID = model.cid
+            if currentCID > 0 {
+                do {
+                    let total = try await BiliAPI.shared.fetchVideoOnlineTotal(
+                        bvid: model.bvid,
+                        cid: currentCID
+                    )
+                    if !Task.isCancelled, model.cid == currentCID {
+                        onlineTotal = total
+                    }
+                } catch {
+                    // Keep the last successful value when a refresh fails.
+                }
+            }
+
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                break
+            }
+        }
+    }
+
+    private func loadCurrentVideo(
+        _ model: VideoDetailViewModel,
+        from position: VideoDetailViewModel.StartPosition
+    ) async {
+        guard !Task.isCancelled, !isClosing, model === viewModel else { return }
+#if canImport(UIKit)
+        configureAudioSessionHandlers()
+        model.player?.onPlaybackStartedOrFailed = { [weak model] in
+            guard let model, model === viewModel, !isClosing else { return }
+            syncSystemMediaControl(reason: "player-started-or-failed")
+        }
+#endif
+        model.player?.setListenVideoModeActive(isListenVideoPresented)
+        model.player?.onPlaybackEnded = { [weak model] in
+            guard let model, model === viewModel, let player = model.player else { return }
+            handlePlaybackEnded(player: player)
+        }
+        await model.loadVideoData(
+            preload: position == .resumeHistory ? preload : nil,
+            startPosition: position
+        )
+        guard !Task.isCancelled, !isClosing, model === viewModel else { return }
         refreshCachedIntroDescription()
-        syncSystemMediaControl(reason: "video-page-changed")
+        ensureSponsorSegmentsLoadedIfNeeded()
+#if canImport(UIKit)
+        audioSessionManager.activate()
+        syncSystemMediaControl(reason: "video-loaded")
+#endif
+        if model.dashStream != nil {
+            model.startHistoryReporting()
+        } else if position != .resumeHistory, let error = model.error {
+            toastMessage = error
+        }
+    }
+
+    private func switchVideoPage(to page: VideoPageListItem, shouldPlay: Bool? = nil) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
+            showsVideoPageDrawer = false
+        }
+        guard page.cid != viewModel.cid, !currentPlayback.isSwitchingPage, !isClosing else { return }
+        let model = viewModel
+        waitingForPlaylist = false
+        currentPlayback.isSwitchingPage = true
+#if canImport(UIKit)
+        syncSystemMediaControl(reason: "video-page-changing")
+#endif
+        pageSwitchTask = Task { @MainActor in
+            await model.switchToPage(page, shouldPlay: shouldPlay)
+            guard !Task.isCancelled, model === viewModel else { return }
+            pageSwitchTask = nil
+            currentPlayback.isSwitchingPage = false
+            if model.cid == page.cid {
+                skippedSponsorSegmentIDs = []
+                hiddenManualSponsorSegmentIDs = []
+                manualSkipSegment = nil
+                previewDraftSegmentID = nil
+                refreshCachedIntroDescription()
+                model.startHistoryReporting()
+            } else if let error = model.error {
+                toastMessage = error
+            }
+#if canImport(UIKit)
+            syncSystemMediaControl(reason: "video-page-changed")
+#endif
+        }
     }
 
     private func updateSponsorDraftSegment(
@@ -1750,10 +2078,13 @@ struct VideoDetailPage: View {
     }
 
     private func pausePlayback(player: PlaybackSession) {
+        waitingForPlaylist = false
         player.pause()
+        syncSystemMediaControl(reason: "pause")
     }
 
     private func resumePlayback(player: PlaybackSession) {
+        waitingForPlaylist = false
         player.resume()
     }
 
@@ -1786,12 +2117,14 @@ struct VideoDetailPage: View {
                 guard let player = viewModel.player else { return }
                 let target = clampSeekTime(time, duration: resolvedVideoDuration)
                 seekPlayback(to: target, player: player)
-            }
+            },
+            onPrevious: { playAdjacentTrack(.previous) },
+            onNext: { playAdjacentTrack(.next) }
         )
     }
 
     private func syncSystemMediaControl(reason: String = "manual") {
-        let title = viewModel.title.isEmpty ? video.title : viewModel.title
+        let title = currentTrackTitle
         let artist = viewModel.videoDetail?.owner.name ?? video.uploader
         let artworkURL = URL(string: viewModel.cover)
         let player = viewModel.player
@@ -1818,20 +2151,15 @@ struct VideoDetailPage: View {
                 duration: duration,
                 elapsedTime: elapsedTime,
                 playbackRate: viewModel.selectedPlaybackRate,
-                isPlaying: isPlaying
+                isPlaying: isPlaying,
+                supportsSeeking: viewModel.dashStream != nil,
+                canPlayPrevious: previousTrackAction != nil,
+                canPlayNext: nextTrackAction != nil,
+                isPreparingTrack: waitingForPlaylist || currentPlayback.isSwitchingPage
+                    || (player?.wantsPlayback == true && player?.playbackError == nil)
+                    || (startPosition != .resumeHistory && viewModel.dashStream == nil && viewModel.error == nil)
             )
         )
-    }
-
-    private func syncSystemMediaControlWhenPlaybackStarts(player: PlaybackSession) async {
-        for _ in 0..<20 {
-            let snapshot = player.uiSnapshot
-            if snapshot.isPlaying {
-                syncSystemMediaControl(reason: "initial-playback-start")
-                return
-            }
-            try? await Task.sleep(nanoseconds: 100000000)
-        }
     }
 
     private func handleDidEnterBackground() {
@@ -2034,7 +2362,7 @@ struct VideoDetailPage: View {
         // one state change only.
         guard !isClosing else { return }
         isClosing = true
-        onBack()
+        if !playlistIsOnScreen { onBack() }
     }
 
 }
@@ -3631,6 +3959,8 @@ struct PlayerControlsOverlay: View {
     let onBack: () -> Void
     let onUserInteracted: () -> Void
     let onTogglePlayPause: () -> Void
+    let showsNextTrack: Bool
+    let onNextTrack: (() -> Void)?
     let onSeek: (TimeInterval) -> Void
     let onFullscreen: () -> Void
     let onCacheVideo: () -> Void
@@ -3895,6 +4225,15 @@ struct PlayerControlsOverlay: View {
                         onTogglePlayPause()
                     }
                     if !isPortraitFullscreen {
+                        if showsNextTrack {
+                            actionCircleButton(systemName: "forward.end") {
+                                onUserInteracted()
+                                onNextTrack?()
+                            }
+                            .disabled(onNextTrack == nil)
+                            .opacity(onNextTrack == nil ? 0.45 : 1)
+                            .accessibilityLabel("下一个")
+                        }
                         fullscreenDanmakuButtons
                     }
                 }

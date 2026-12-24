@@ -34,6 +34,7 @@ final class PlaybackSession: NSObject {
     private let avPlayerSession: AVPlayerSession
     private var settingsObserver: NSObjectProtocol?
     private var isAmbientModeVisible = false
+    @ObservationIgnored var onPlaybackStartedOrFailed: (() -> Void)?
 
     private var enteredBackground = false
     private var foregroundID: UUID?
@@ -90,6 +91,9 @@ final class PlaybackSession: NSObject {
 
         avPlayerSession.onSnapshot = { [weak self] snapshot in
             guard let self else { return }
+            let started = !self.isPlaying && snapshot.isPlaying
+            let playbackError = self.avPlayerSession.errorMessage
+            let failed = playbackError != nil && playbackError != self.playbackError
             self.wantsPlayback = self.avPlayerSession.wantsPlayback
             self.currentTime = snapshot.currentTime
             self.duration = snapshot.duration
@@ -98,7 +102,10 @@ final class PlaybackSession: NSObject {
             self.isBuffering = snapshot.isBuffering
             self.loadingSpeedBytesPerSecond = snapshot.loadingSpeedBytesPerSecond
             self.uiSnapshot = snapshot
-            self.playbackError = self.avPlayerSession.errorMessage
+            self.playbackError = playbackError
+            if started || failed {
+                self.onPlaybackStartedOrFailed?()
+            }
         }
         avPlayerSession.onAmbientPalette = { [weak self] palette in
             guard let self, self.isAmbientModeEnabled else { return }
@@ -139,6 +146,11 @@ final class PlaybackSession: NSObject {
         if !visible { ambientPalette = .fallback }
     }
 
+    var onPlaybackEnded: (@MainActor () -> Void)? {
+        get { avPlayerSession.onPlaybackEnded }
+        set { avPlayerSession.onPlaybackEnded = newValue }
+    }
+
     func startPictureInPicture() { avPlayerSession.startPictureInPicture() }
 
     func startPictureInPicture(
@@ -156,7 +168,14 @@ final class PlaybackSession: NSObject {
     func stopPictureInPicture() { avPlayerSession.stopPictureInPicture() }
     @MainActor
     func setListenVideoModeActive(_ active: Bool) {
-        avPlayerSession.setListenVideoModeActive(active)
+        // Keep pending first-frame tracking when switching back to video.
+        let pendingStartup = startupDiagnostics.flatMap { startup in
+            startup.firstFrameTime == nil && !startup.failed ? startup : nil
+        }
+        avPlayerSession.setListenVideoModeActive(
+            active,
+            resumingStartup: active ? nil : pendingStartup
+        )
     }
 
     @MainActor

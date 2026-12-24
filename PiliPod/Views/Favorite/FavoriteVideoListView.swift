@@ -6,7 +6,7 @@ struct FavoriteVideoListView: View {
 
     @StateObject private var viewModel: FavoriteVideoListViewModel
     @Namespace private var videoHeroNamespace
-    @State private var selectedVideo: VideoItem?
+    @State private var playbackRoute: VideoPlaybackPlaylist.Route?
     @State private var searchText = ""
     @State private var isSearchPresented = false
 
@@ -37,7 +37,12 @@ struct FavoriteVideoListView: View {
                             VideoCardSingleView(
                                 video: video,
                                 namespace: videoHeroNamespace,
-                                onTap: { selectedVideo = video }
+                                onTap: {
+                                    playbackRoute = .init(
+                                        video: video,
+                                        source: viewModel.playbackSource(title: folder.title)
+                                    )
+                                }
                             )
                             .onAppear {
                                 Task { await viewModel.loadMoreIfNeeded(current: video) }
@@ -100,23 +105,16 @@ struct FavoriteVideoListView: View {
                 }
             }
         }
-        .navigationDestination(item: $selectedVideo) { video in
-            if #available(iOS 18.0, *) {
-                VideoDetailPage(
-                    video: video,
-                    namespace: videoHeroNamespace,
-                    onBack: { selectedVideo = nil }
-                )
-                .navigationTransition(
-                    .zoom(sourceID: "videoHero.\(video.bvid)", in: videoHeroNamespace)
-                )
-            } else {
-                VideoDetailPage(
-                    video: video,
-                    namespace: videoHeroNamespace,
-                    onBack: { selectedVideo = nil }
-                )
-            }
+        .navigationDestination(item: $playbackRoute) { route in
+            VideoDetailPage(
+                video: route.video,
+                playbackSource: route.source,
+                namespace: videoHeroNamespace,
+                onBack: { playbackRoute = nil }
+            )
+            .navigationTransition(
+                .zoom(sourceID: "videoHero.\(route.video.bvid)", in: videoHeroNamespace)
+            )
         }
         .task {
             await viewModel.refresh()
@@ -125,7 +123,7 @@ struct FavoriteVideoListView: View {
 }
 
 #if DEBUG
-#Preview {
-    NavigationStack { FavoriteVideoListView(folder: PreviewSamples.folders[1]) }
-}
+    #Preview {
+        NavigationStack { FavoriteVideoListView(folder: PreviewSamples.folders[1]) }
+    }
 #endif

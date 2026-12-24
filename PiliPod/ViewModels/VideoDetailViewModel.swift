@@ -41,6 +41,12 @@ final class VideoDetailPreload {
 
 @Observable
 class VideoDetailViewModel {
+    enum StartPosition {
+        case resumeHistory
+        case firstPage
+        case lastPage
+    }
+
     private(set) var initialStartup: PlaybackStartupDiagnostics?
     var videoDetail: VideoDetailData?
     var dashStream: DashStream?
@@ -175,7 +181,10 @@ class VideoDetailViewModel {
 
     // MARK: - Load Video Data
 
-    func loadVideoData(preload: VideoDetailPreload? = nil) async {
+    func loadVideoData(
+        preload: VideoDetailPreload? = nil,
+        startPosition: StartPosition = .resumeHistory
+    ) async {
         guard videoDetail == nil, !isLoading else { return }
         isLoading = true
         let startup = await MainActor.run {
@@ -274,15 +283,24 @@ class VideoDetailViewModel {
 
             // 获取播放器信息（用于历史记录跳转播放/在线人数等；失败不阻塞播放）
             let currentCID = await MainActor.run { self.cid }
-            var playbackCid = currentCID > 0 ? currentCID : detail.cid
+            let orderedPages = detail.pages.sorted { $0.page < $1.page }
+            var playbackCid: Int
+            switch startPosition {
+            case .resumeHistory: playbackCid = currentCID > 0 ? currentCID : detail.cid
+            case .firstPage: playbackCid = orderedPages.first?.cid ?? detail.cid
+            case .lastPage: playbackCid = orderedPages.last?.cid ?? detail.cid
+            }
+            let canUsePreferredAsset = startPosition == .resumeHistory || preferredCachedAsset?.item
+                .cid == playbackCid
+            let matchingPreferredAsset = canUsePreferredAsset ? preferredCachedAsset : nil
             var playerInitialSeekTime: Double?
             var playerHistoryCID: Int?
-            if preferredCachedAsset == nil {
+            if matchingPreferredAsset == nil {
                 await startup.mark("开始获取播放器信息")
                 do {
                     let playerInfoResponse = try await BiliAPI.shared.fetchPlayerWbiV2(
                         bvid: bvid,
-                        cid: detail.cid
+                        cid: startPosition == .resumeHistory ? detail.cid : playbackCid
                     )
                     let playerInfoData = playerInfoResponse.data
                     let lastPlayCID = playerInfoData?.lastPlayCid
@@ -307,17 +325,20 @@ class VideoDetailViewModel {
                     // belongs to. The initial cid is commonly the first page
                     // (including when opening an item from the history list),
                     // so a valid history cid must take precedence over it.
-                    if let lastPlayCID, lastPlayCID > 0 {
-                        playbackCid = lastPlayCID
-                        playerHistoryCID = lastPlayCID
+                    if startPosition == .resumeHistory {
+                        if let lastPlayCID, lastPlayCID > 0 {
+                            playbackCid = lastPlayCID
+                            playerHistoryCID = lastPlayCID
+                        }
+                        playerInitialSeekTime = resolvedInitialSeekTime
                     }
-                    playerInitialSeekTime = resolvedInitialSeekTime
                 } catch {
                     await startup.mark("播放器信息获取失败，继续播放")
                     print("获取播放器信息失败: \(error)")
                 }
             }
 
+            try Task.checkCancellation()
             await startup.mark("播放进度解析完成")
             let resolvedPlaybackCID = playbackCid
             // When the API supplies a page-specific history cid, its time must
@@ -345,7 +366,7 @@ class VideoDetailViewModel {
             if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(
                 bvid: bvid,
                 cid: resolvedPlaybackCID
-            ) ?? preferredCachedAsset {
+            ) ?? matchingPreferredAsset {
                 await MainActor.run {
                     self.danmakuElements = OfflineCacheStorage.loadDanmakuElements(
                         bvid: bvid,
@@ -398,8 +419,9 @@ class VideoDetailViewModel {
             if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(
                 bvid: bvid,
                 cid: playbackCid
-            ) ?? preferredCachedAsset {
+            ) ?? matchingPreferredAsset {
                 await MainActor.run {
+                    guard !Task.isCancelled else { return }
                     startup.mark("使用离线缓存播放链接")
                     self.playUrlData = nil
                     self.qualityOptions = [
@@ -454,6 +476,7 @@ class VideoDetailViewModel {
 
                 await startup.mark("DASH 流选择完成")
                 await MainActor.run {
+                    guard !Task.isCancelled else { return }
                     let useDefaultDolby = playbackSettings.defaultDolbyAudioEnabled && stream
                         .supportsDolby
                     self.playUrlData = playUrlResponse
@@ -564,7 +587,7 @@ class VideoDetailViewModel {
 
     @MainActor
     func reloadCurrentVideoPreservingPlaybackState() async throws {
-        guard !isReloadingCurrentVideo else { return }
+        guard !isReloadingCurrentVideo, let currentPlayer = player else { return }
 
         let targetCID = cid > 0 ? cid : (videoDetail?.cid ?? 0)
         guard targetCID > 0 else {
@@ -575,17 +598,20 @@ class VideoDetailViewModel {
             )
         }
 
-        let currentPlayer = player
-        let resumeTime = pendingNavigationResumeTime ?? currentPlayer?.currentTime ?? 0
+        let resumeTime = pendingNavigationResumeTime ?? currentPlayer.currentTime
         let resumeRate = selectedPlaybackRate
         let shouldResume = pendingNavigationResumeTime == nil
-            ? (currentPlayer?.isPlaying ?? true)
-            : pendingNavigationShouldResume
+            ? currentPlayer.isPlaying : pendingNavigationShouldResume
         isReloadingCurrentVideo = true
         defer { isReloadingCurrentVideo = false }
-        let (resolvedStream, startup) = try await refreshStream(cid: targetCID)
+        let (resolvedStream, startup) = try await refreshStream(cid: targetCID) {
+            self
+                .player === currentPlayer && (self.cid > 0 ? self.cid : self.videoDetail?.cid) ==
+                targetCID
+        }
 
-        guard let currentPlayer else { return }
+        guard player === currentPlayer,
+              (cid > 0 ? cid : videoDetail?.cid) == targetCID else { return }
         currentPlayer.play(stream: resolvedStream, startup: startup)
         currentPlayer.setPlaybackRate(resumeRate)
 
@@ -713,10 +739,10 @@ class VideoDetailViewModel {
     }
 
     @MainActor
-    func switchToPage(_ page: VideoPageListItem) async {
-        guard page.cid > 0, page.cid != cid else { return }
+    func switchToPage(_ page: VideoPageListItem, shouldPlay: Bool? = nil) async {
+        guard page.cid > 0, page.cid != cid, !Task.isCancelled else { return }
 
-        let previousIsPlaying = player?.isPlaying ?? true
+        let resumeAfterSwitch = shouldPlay ?? player?.wantsPlayback ?? true
         let playbackSettings = AudioVideoSettingsStore.load()
         let preferredCodec = playbackSettings.preferredCodec
 
@@ -725,6 +751,7 @@ class VideoDetailViewModel {
         do {
             if let cachedAsset = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: page.cid) {
                 startup.mark("使用离线缓存播放链接")
+                finishReportingCurrentPage()
                 cid = page.cid
                 initialSeekTime = nil
                 playUrlData = nil
@@ -757,7 +784,7 @@ class VideoDetailViewModel {
                 if let player {
                     player.play(stream: cachedAsset.stream, startup: startup)
                     player.setPlaybackRate(selectedPlaybackRate)
-                    if previousIsPlaying {
+                    if resumeAfterSwitch {
                         player.resume()
                     } else {
                         player.pause()
@@ -804,7 +831,9 @@ class VideoDetailViewModel {
                 throw APIError.noVideoOrAudio
             }
 
+            try Task.checkCancellation()
             startup.mark("DASH 流选择完成")
+            finishReportingCurrentPage()
             cid = page.cid
             playerInfo = playerInfoResponse?.data
             initialSeekTime = nil
@@ -833,7 +862,7 @@ class VideoDetailViewModel {
             if let player {
                 player.play(stream: dashStream!, startup: startup)
                 player.setPlaybackRate(selectedPlaybackRate)
-                if previousIsPlaying {
+                if resumeAfterSwitch {
                     player.resume()
                 } else {
                     player.pause()
@@ -852,9 +881,17 @@ class VideoDetailViewModel {
                 }
             }
         } catch {
+            guard !Task.isCancelled else { return }
             ErrorLogService.record(error, context: "加载视频播放信息")
             self.error = error.localizedDescription
         }
+    }
+
+    private func finishReportingCurrentPage() {
+        if let player {
+            stopHistoryReporting(with: player)
+        }
+        lastReportedProgress = 0
     }
 
     private func preferredQuality(for settings: AudioVideoSettings) -> PreferredVideoQuality {
@@ -909,15 +946,20 @@ class VideoDetailViewModel {
         shouldResume: Bool
     ) async {
         let targetTime = max(0, time)
+        let startup = player.startupDiagnostics
 
         // Wait for player state to start updating (controller attached / file loaded).
         for _ in 0 ..< 20 {
+            guard !Task.isCancelled, self.player === player,
+                  player.startupDiagnostics === startup else { return }
             if player.duration > 0 || player.currentTime > 0 {
                 break
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
 
+        guard !Task.isCancelled, self.player === player,
+              player.startupDiagnostics === startup else { return }
         player.seek(to: targetTime)
         player.setPlaybackRate(rate)
 
@@ -930,6 +972,8 @@ class VideoDetailViewModel {
         // One more correction pass to reduce occasional drift after stream rebuild.
         for _ in 0 ..< 6 {
             try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled, self.player === player,
+                  player.startupDiagnostics === startup else { return }
             if abs(player.currentTime - targetTime) <= 1.0 {
                 break
             }
@@ -1580,6 +1624,9 @@ class VideoDetailViewModel {
         // 如果进度有改变，才上报
         if currentProgress != lastReportedProgress {
             lastReportedProgress = currentProgress
+            let aid = aid
+            let cid = cid
+            guard aid > 0, cid > 0 else { return }
 
             Task {
                 try? await BiliAPI.shared.reportHistory(
@@ -1601,6 +1648,9 @@ class VideoDetailViewModel {
 
         // 退出时最后上报一次
         let finalProgress = Int(player.currentTime)
+        let aid = aid
+        let cid = cid
+        guard aid > 0, cid > 0 else { return }
 
         Task {
             try? await BiliAPI.shared.reportHistory(

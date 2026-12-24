@@ -3,7 +3,7 @@ import SwiftUI
 struct WatchLaterView: View {
     @StateObject private var viewModel = WatchLaterViewModel()
     @Namespace private var videoHeroNamespace
-    @State private var selectedVideo: VideoItem?
+    @State private var playbackRoute: VideoPlaybackPlaylist.Route?
     @State private var toastMessage: String?
 
     var body: some View {
@@ -30,7 +30,12 @@ struct WatchLaterView: View {
                         video: video,
                         progress: nil,
                         namespace: videoHeroNamespace,
-                        onTap: { selectedVideo = video }
+                        onTap: {
+                            playbackRoute = .init(
+                                video: video,
+                                source: .init(title: L10n.string("稍后再看"), videos: viewModel.videos)
+                            )
+                        }
                     )
                     .padding(.vertical, 6)
                     .watchLaterListRow()
@@ -54,23 +59,16 @@ struct WatchLaterView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toast(message: $toastMessage)
-        .navigationDestination(item: $selectedVideo) { video in
-            if #available(iOS 18.0, *) {
-                VideoDetailPage(
-                    video: video,
-                    namespace: videoHeroNamespace,
-                    onBack: { selectedVideo = nil }
-                )
-                .navigationTransition(
-                    .zoom(sourceID: "videoHero.\(video.bvid)", in: videoHeroNamespace)
-                )
-            } else {
-                VideoDetailPage(
-                    video: video,
-                    namespace: videoHeroNamespace,
-                    onBack: { selectedVideo = nil }
-                )
-            }
+        .navigationDestination(item: $playbackRoute) { route in
+            VideoDetailPage(
+                video: route.video,
+                playbackSource: route.source,
+                namespace: videoHeroNamespace,
+                onBack: { playbackRoute = nil }
+            )
+            .navigationTransition(
+                .zoom(sourceID: "videoHero.\(route.video.bvid)", in: videoHeroNamespace)
+            )
         }
         .task {
             await viewModel.refresh()

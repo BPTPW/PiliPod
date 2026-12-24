@@ -14,13 +14,23 @@ struct VideoCommentsTabView: View {
     let allowsPosting: Bool
     let isEmbedded: Bool
 
-    init(aid: Int, onOpenUserSpace: @escaping (Int) -> Void) {
+    private let composerPresented: Binding<Bool>?
+    private let onComposerDismissed: () -> Void
+
+    init(
+        aid: Int,
+        onOpenUserSpace: @escaping (Int) -> Void,
+        composerPresented: Binding<Bool>? = nil,
+        onComposerDismissed: @escaping () -> Void = {}
+    ) {
         self.init(
             oid: Int64(aid),
             commentType: 1,
             onOpenUserSpace: onOpenUserSpace,
             allowsPosting: true,
-            isEmbedded: false
+            isEmbedded: false,
+            composerPresented: composerPresented,
+            onComposerDismissed: onComposerDismissed
         )
     }
 
@@ -29,13 +39,17 @@ struct VideoCommentsTabView: View {
         commentType: Int,
         onOpenUserSpace: @escaping (Int) -> Void,
         allowsPosting: Bool = true,
-        isEmbedded: Bool = false
+        isEmbedded: Bool = false,
+        composerPresented: Binding<Bool>? = nil,
+        onComposerDismissed: @escaping () -> Void = {}
     ) {
         self.oid = oid
         self.commentType = commentType
         self.onOpenUserSpace = onOpenUserSpace
         self.allowsPosting = allowsPosting
         self.isEmbedded = isEmbedded
+        self.composerPresented = composerPresented
+        self.onComposerDismissed = onComposerDismissed
     }
 
     @State private var isLoading = false
@@ -52,7 +66,10 @@ struct VideoCommentsTabView: View {
     @State private var detailNextCursor: Int64 = 0
     @State private var detailHasMore = true
     @State private var detailIsLoadingMore = false
-    @State private var showComposer = false
+    @State private var localComposerPresented = false
+    private var composerPresentation: Binding<Bool> {
+        composerPresented ?? $localComposerPresented
+    }
     @State private var composerDetent: PresentationDetent = .fraction(0.5)
     @State private var composerContext: ComposerContext = .mainComment
 
@@ -69,7 +86,7 @@ struct VideoCommentsTabView: View {
             if allowsPosting { Button {
                 composerContext = defaultComposerContext
                 composerDetent = .fraction(0.5)
-                showComposer = true
+                composerPresentation.wrappedValue = true
             } label: {
                 Image(systemName: "square.and.pencil")
                     .foregroundStyle(.primary)
@@ -86,16 +103,16 @@ struct VideoCommentsTabView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { allowsPosting && showComposer },
-            set: { showComposer = $0 }
-        )) {
+            get: { allowsPosting && composerPresentation.wrappedValue },
+            set: { composerPresentation.wrappedValue = $0 }
+        ), onDismiss: onComposerDismissed) {
             CommentComposerSheet(
                 aid: Int(oid),
                 titleText: composerContext.titleText,
                 placeholderText: composerContext.placeholderText,
                 rootRpid: composerContext.rootRpid,
                 parentRpid: composerContext.parentRpid,
-                onDismiss: { showComposer = false },
+                onDismiss: { composerPresentation.wrappedValue = false },
                 onEmotePanelVisibilityChanged: { shown in
                     composerDetent = shown ? .fraction(0.78) : .fraction(0.5)
                 },
@@ -287,7 +304,7 @@ struct VideoCommentsTabView: View {
                             onTapComment: { tapped in
                                 composerContext = .replyToChild(root: root, reply: tapped)
                                 composerDetent = .fraction(0.5)
-                                showComposer = true
+                                composerPresentation.wrappedValue = true
                             },
                             onTapLike: { tapped in
                                 Task { @MainActor in
