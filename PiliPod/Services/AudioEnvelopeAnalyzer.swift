@@ -1,310 +1,170 @@
-import Accelerate
 import AVFoundation
 
-struct AudioEnvelopeFrame: Sendable {
-    let time: TimeInterval
-    let energy: Float
+struct ListenVideoAudioDiagnostics: Equatable, Sendable {
+    var sampleOffset: TimeInterval?
+    var secondsAhead: TimeInterval = 0
+    var bufferCount = 0
+    var sampleRate: Int?
+    var channelCount: Int?
 }
 
-final class AudioEnvelopeAnalyzer: @unchecked Sendable {
-    private let headers: [String: String]
-    private let onReady: @MainActor ([AudioEnvelopeFrame]) -> Void
-    private var task: Task<Void, Never>?
-
-    init(
-        headers: [String: String],
-        onReady: @escaping @MainActor ([AudioEnvelopeFrame]) -> Void
-    ) {
-        self.headers = headers
-        self.onReady = onReady
+/// Reads a short window ahead of the HLS playhead and keeps only timestamped energy values.
+actor AudioEnvelopeAnalyzer {
+    struct Sample: Sendable {
+        let energy: Float
+        let diagnostics: ListenVideoAudioDiagnostics
     }
 
-    func start(stream: DashStream) {
-        task?.cancel()
-        task = Task { [headers, onReady] in
-            do {
-                let materialized = try await Self.materializeAudio(stream: stream, headers: headers)
-                let frames = try Self.readEnvelope(from: materialized.url)
-                if materialized.isTemporary {
-                    try? FileManager.default.removeItem(at: materialized.url)
-                }
-                guard !Task.isCancelled, !frames.isEmpty else { return }
-                await onReady(frames)
-            } catch is CancellationError {
-                return
-            } catch {
-                print("Audio envelope analysis failed: \(error)")
+    private struct Frame {
+        let start: TimeInterval
+        let end: TimeInterval
+        let energy: Float
+    }
+
+    private var frames: [Frame] = []
+    private var bass: Float = 0
+    private var bassBaseline: Float = 0
+    private var diagnostics = ListenVideoAudioDiagnostics()
+
+    @available(iOS 27.0, *)
+    func sample(from output: AVPlayerItemSampleBufferOutput, at time: TimeInterval) -> Sample {
+        let lookahead = 0.30
+        // Bound both the time window and the work per playback tick.
+        for _ in 0 ..< 32 {
+            guard !Task.isCancelled, (frames.last?.end ?? -.infinity) < time + lookahead,
+                  let result = output.nextAvailableSampleBuffer()
+            else { break }
+            if result.sequenceWasRestarted {
+                frames.removeAll(keepingCapacity: true)
+                bass = 0
+                bassBaseline = 0
+                diagnostics = ListenVideoAudioDiagnostics()
             }
-        }
-    }
 
-    func cancel() {
-        task?.cancel()
-        task = nil
-    }
-
-    private static func materializeAudio(stream: DashStream,
-                                         headers: [String: String]) async throws
-        -> MaterializedAudio
-    {
-        if stream.audioURL.isFileURL {
-            return MaterializedAudio(url: stream.audioURL, isTemporary: false)
-        }
-
-        guard let base = stream.audioSegmentBase,
-              let initialization = parseRange(base.initialization),
-              let indexRange = parseRange(base.indexRange)
-        else {
-            throw EnvelopeError.missingSegmentIndex
-        }
-
-        let indexData = try await fetch(stream.audioURL, range: indexRange, headers: headers)
-        let segments = try parseSIDX(indexData, offset: indexRange.start)
-        guard !segments.isEmpty else { throw EnvelopeError.emptySegments }
-
-        var data = Data()
-        try data.append(await fetch(stream.audioURL, range: initialization, headers: headers))
-        for segment in segments {
-            try Task.checkCancellation()
-            try data.append(await fetch(stream.audioURL, range: segment.range, headers: headers))
-        }
-
-        let url = FileManager.default
-            .temporaryDirectory
-            .appendingPathComponent("pilipod-audio-\(UUID().uuidString)", isDirectory: false)
-            .appendingPathExtension("mp4")
-        try data.write(to: url, options: .atomic)
-        return MaterializedAudio(url: url, isTemporary: true)
-    }
-
-    private static func readEnvelope(from url: URL) throws -> [AudioEnvelopeFrame] {
-        let asset = AVURLAsset(url: url)
-        let reader = try AVAssetReader(asset: asset)
-        guard let track = asset.tracks(withMediaType: .audio).first else {
-            throw EnvelopeError.missingAudioTrack
-        }
-
-        let output = AVAssetReaderTrackOutput(
-            track: track,
-            outputSettings: [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVLinearPCMIsFloatKey: true,
-                AVLinearPCMIsBigEndianKey: false,
-                AVLinearPCMIsNonInterleaved: false,
-                AVLinearPCMBitDepthKey: 32,
-                AVSampleRateKey: 22050,
-            ]
-        )
-        output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { throw EnvelopeError.readerSetupFailed }
-        reader.add(output)
-        guard reader.startReading() else { throw reader.error ?? EnvelopeError.readerSetupFailed }
-
-        let windowSize = 1024
-        var rmsFrames: [(time: TimeInterval, rms: Float)] = []
-        var windowStartTime: TimeInterval?
-        var windowSumOfSquares: Float = 0
-        var windowFrameCount = 0
-
-        while let sampleBuffer = output.copyNextSampleBuffer() {
-            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
-            guard let format = CMSampleBufferGetFormatDescription(sampleBuffer),
-                  let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)
+            let buffer = result.sampleBuffer
+            let timestamp = buffer.outputPresentationTimeStamp.seconds
+            let duration = buffer.outputDuration.seconds
+            guard timestamp.isFinite,
+                  let analyzed = buffer.withUnsafeSampleBuffer({
+                      measure($0, startingAt: timestamp, duration: duration, near: time)
+                  })
             else { continue }
 
-            let sampleRate = asbd.pointee.mSampleRate
-            let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-            let frameCount = CMSampleBufferGetNumSamples(sampleBuffer)
-            guard timestamp.isFinite, sampleRate > 0, frameCount > 0 else { continue }
+            frames.append(contentsOf: analyzed)
+            diagnostics.bufferCount += 1
+        }
 
-            var length = 0
-            var pointer: UnsafeMutablePointer<CChar>?
-            CMBlockBufferGetDataPointer(
-                blockBuffer,
-                atOffset: 0,
-                lengthAtOffsetOut: nil,
-                totalLengthOut: &length,
-                dataPointerOut: &pointer
-            )
-            guard let pointer else { continue }
-            let count = length / MemoryLayout<Float>.size
-            guard count >= frameCount else { continue }
-            let channels = max(count / frameCount, 1)
-            let rawPointer = UnsafeMutableRawPointer(pointer).assumingMemoryBound(to: Float.self)
-            for frameIndex in 0 ..< frameCount {
-                if windowStartTime == nil {
-                    windowStartTime = timestamp + Double(frameIndex) / sampleRate
-                }
-                let sampleStart = frameIndex * channels
-                var frameSumOfSquares: Float = 0
-                for channel in 0 ..< channels {
-                    let value = rawPointer[sampleStart + channel]
-                    frameSumOfSquares += value * value
-                }
-                windowSumOfSquares += frameSumOfSquares / Float(channels)
-                windowFrameCount += 1
+        // Preserve the most recent window even when the decoder briefly has nothing to deliver.
+        if let index = frames.lastIndex(where: { $0.start <= time }), index > 0 {
+            frames.removeFirst(index)
+        }
+        let current = frames.first.flatMap { $0.start <= time ? $0 : nil }
+        let gap = current.map { max(time - $0.end, 0) } ?? .infinity
+        let hold = 0.08
+        let fade = 0.24
+        let gain = Float(1 - min(max((gap - hold) / fade, 0), 1))
+        diagnostics.sampleOffset = current.flatMap { gap < hold + fade ? min($0.end - time, 0) : nil }
+        diagnostics.secondsAhead = max((frames.last?.end ?? time) - time, 0)
+        return Sample(energy: (current?.energy ?? 0) * gain, diagnostics: diagnostics)
+    }
 
-                if windowFrameCount == windowSize, let startTime = windowStartTime {
-                    rmsFrames.append((
-                        time: startTime,
-                        rms: sqrtf(windowSumOfSquares / Float(windowFrameCount))
-                    ))
-                    windowReset(
-                        startTime: &windowStartTime,
-                        sumOfSquares: &windowSumOfSquares,
-                        frameCount: &windowFrameCount
-                    )
+    private func measure(
+        _ buffer: CMSampleBuffer,
+        startingAt start: TimeInterval,
+        duration: TimeInterval,
+        near time: TimeInterval
+    ) -> [Frame]? {
+        let frameCount = buffer.numSamples
+        guard frameCount > 0, let description = buffer.formatDescription,
+              let format = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
+              format.mFormatID == kAudioFormatLinearPCM, format.mSampleRate.isFinite, format.mSampleRate > 0
+        else { return nil }
+
+        let mediaDuration = duration.isFinite && duration > 0 ? duration :
+            Double(frameCount) / format.mSampleRate
+        guard start + mediaDuration >= time - 0.32 else { return nil }
+
+        let windows: [Frame]? = try? buffer.withAudioBufferList(
+            flags: .audioBufferListAssure16ByteAlignment
+        ) { list, _ in
+            // The output requests mono. Respect the returned layout and use the first channel
+            // if the renderer supplies a different layout.
+            guard let plane = list.first, let data = plane.mData else { return nil }
+            let stride = max(Int(plane.mNumberChannels), 1)
+            let sampleCount = frameCount * stride
+            let byteCount = Int(plane.mDataByteSize)
+            let isFloat = format.mFormatFlags & kAudioFormatFlagIsFloat != 0
+
+            func analyze(_ sample: (Int) -> Float) -> [Frame] {
+                measureWindows(
+                    frameCount: frameCount, sampleRate: format.mSampleRate,
+                    start: start, mediaDuration: mediaDuration, sample: sample
+                )
+            }
+
+            switch (isFloat, format.mBitsPerChannel) {
+            case (true, 32) where byteCount == sampleCount * MemoryLayout<Float>.stride:
+                let values = data.assumingMemoryBound(to: Float.self)
+                return analyze { values[$0 * stride] }
+            case (true, 64) where byteCount == sampleCount * MemoryLayout<Double>.stride:
+                let values = data.assumingMemoryBound(to: Double.self)
+                return analyze { Float(values[$0 * stride]) }
+            case (false, 16) where byteCount == sampleCount * MemoryLayout<Int16>.stride:
+                let values = data.assumingMemoryBound(to: Int16.self)
+                return analyze {
+                    Float(values[$0 * stride]) / 32_768
                 }
+            case (false, 32) where byteCount == sampleCount * MemoryLayout<Int32>.stride:
+                let values = data.assumingMemoryBound(to: Int32.self)
+                return analyze {
+                    Float(values[$0 * stride]) / 2_147_483_648
+                }
+            default:
+                return nil
             }
         }
-
-        guard reader.status == .completed || reader.status == .reading else {
-            throw reader.error ?? EnvelopeError.readFailed
+        if windows != nil {
+            diagnostics.sampleRate = Int(format.mSampleRate.rounded())
+            diagnostics.channelCount = Int(format.mChannelsPerFrame)
         }
-        if windowFrameCount > 0, let windowStartTime {
-            rmsFrames.append((
-                time: windowStartTime,
-                rms: sqrtf(windowSumOfSquares / Float(windowFrameCount))
+        return windows
+    }
+
+    private func measureWindows(
+        frameCount: Int,
+        sampleRate: Double,
+        start: TimeInterval,
+        mediaDuration: TimeInterval,
+        sample: (Int) -> Float
+    ) -> [Frame] {
+        let windowLength = max(Int(sampleRate * 0.025), 1)
+        let secondsPerFrame = mediaDuration / Double(frameCount)
+        let bassCoefficient = Float(1 - exp(-2 * .pi * 150 / sampleRate))
+        var windows: [Frame] = []
+        for first in stride(from: 0, to: frameCount, by: windowLength) {
+            let end = min(first + windowLength, frameCount)
+            var power: Float = 0
+            var bassPower: Float = 0
+            for index in first ..< end {
+                let value = sample(index)
+                bass += (value - bass) * bassCoefficient
+                power += value * value
+                bassPower += bass * bass
+            }
+
+            let count = Float(end - first)
+            let rms = sqrt(power / count)
+            let bassRMS = sqrt(bassPower / count)
+            let transient = min(max((bassRMS - bassBaseline) * 5, 0), 1)
+            let windowDuration = Double(count) / sampleRate
+            bassBaseline += (bassRMS - bassBaseline) * Float(1 - exp(-windowDuration / 0.25))
+            let level = min(max((20 * log10(max(rms, 0.0001)) + 45) / 35, 0), 1)
+            windows.append(Frame(
+                start: start + Double(first) * secondsPerFrame,
+                end: start + Double(end) * secondsPerFrame,
+                energy: min(level * 0.38 + transient * 0.85, 1)
             ))
         }
-        guard !rmsFrames.isEmpty else { throw EnvelopeError.emptyAudio }
-
-        let sorted = rmsFrames.map(\.rms).sorted()
-        let low = sorted[Int(Double(sorted.count - 1) * 0.10)]
-        let high = max(sorted[Int(Double(sorted.count - 1) * 0.95)], low + 0.001)
-        return rmsFrames.map { frame in
-            let rms = frame.rms
-            let normalized = min(max((rms - low) / (high - low), 0), 1)
-            return AudioEnvelopeFrame(
-                time: frame.time,
-                energy: normalized
-            )
-        }
-    }
-
-    private static func windowReset(
-        startTime: inout TimeInterval?,
-        sumOfSquares: inout Float,
-        frameCount: inout Int
-    ) {
-        startTime = nil
-        sumOfSquares = 0
-        frameCount = 0
-    }
-
-    private static func fetch(_ url: URL, range: ByteRange,
-                              headers: [String: String]) async throws -> Data
-    {
-        var request = URLRequest(url: url)
-        request.setValue("bytes=\(range.start)-\(range.end)", forHTTPHeaderField: "Range")
-        request.timeoutInterval = 20
-        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse,
-              (200 ... 299).contains(http.statusCode)
-        else {
-            throw EnvelopeError.networkResponse
-        }
-        return data
-    }
-
-    private static func parseRange(_ value: String?) -> ByteRange? {
-        guard let value else { return nil }
-        let parts = value.split(separator: "-")
-        guard parts.count == 2,
-              let start = Int64(parts[0]),
-              let end = Int64(parts[1]),
-              start >= 0, end >= start
-        else { return nil }
-        return ByteRange(start: start, end: end)
-    }
-
-    private static func parseSIDX(_ data: Data, offset: Int64) throws -> [IndexedSegment] {
-        let bytes = [UInt8](data)
-        var position = 0
-        while position + 8 <= bytes.count {
-            let size = Int(u32(bytes, position))
-            guard size >= 8 else { throw EnvelopeError.invalidIndex }
-            if String(bytes: bytes[(position + 4) ..< (position + 8)], encoding: .ascii) ==
-                "sidx" { break }
-            position += size
-        }
-        guard position + 32 <= bytes.count else { throw EnvelopeError.invalidIndex }
-        let boxSize = Int64(u32(bytes, position))
-        let version = bytes[position + 8]
-        var cursor = position + 16
-        let timescale = u32(bytes, cursor); cursor += 4
-        guard timescale > 0 else { throw EnvelopeError.invalidIndex }
-        let earliest: UInt64
-        let firstOffset: Int64
-        if version == 0 {
-            earliest = UInt64(u32(bytes, cursor)); cursor += 4
-            firstOffset = Int64(u32(bytes, cursor)); cursor += 4
-        } else {
-            earliest = u64(bytes, cursor); cursor += 8
-            firstOffset = Int64(u64(bytes, cursor)); cursor += 8
-        }
-        cursor += 2
-        let count = Int(u16(bytes, cursor)); cursor += 2
-        var mediaOffset = offset + Int64(position) + boxSize + firstOffset
-        var tick = earliest
-        var result: [IndexedSegment] = []
-        for _ in 0 ..< count {
-            guard cursor + 12 <= bytes.count else { break }
-            let info = u32(bytes, cursor); cursor += 4
-            let duration = u32(bytes, cursor); cursor += 4
-            cursor += 4
-            let length = Int64(info & 0x7FFF_FFFF)
-            guard length > 0, info & 0x8000_0000 == 0 else {
-                mediaOffset += max(length, 0)
-                continue
-            }
-            result.append(IndexedSegment(range: ByteRange(
-                start: mediaOffset,
-                end: mediaOffset + length - 1
-            )))
-            tick += UInt64(duration)
-            mediaOffset += length
-        }
-        return result
-    }
-
-    private static func u16(_ bytes: [UInt8], _ index: Int) -> UInt16 {
-        UInt16(bytes[index]) << 8 | UInt16(bytes[index + 1])
-    }
-
-    private static func u32(_ bytes: [UInt8], _ index: Int) -> UInt32 {
-        UInt32(bytes[index]) << 24 | UInt32(bytes[index + 1]) << 16 | UInt32(bytes[index + 2]) <<
-            8 |
-            UInt32(bytes[index + 3])
-    }
-
-    private static func u64(_ bytes: [UInt8], _ index: Int) -> UInt64 {
-        UInt64(u32(bytes, index)) << 32 | UInt64(u32(bytes, index + 4))
-    }
-
-    private struct ByteRange {
-        let start: Int64
-        let end: Int64
-    }
-
-    private struct IndexedSegment {
-        let range: ByteRange
-    }
-
-    private struct MaterializedAudio {
-        let url: URL
-        let isTemporary: Bool
-    }
-
-    private enum EnvelopeError: Error {
-        case missingSegmentIndex
-        case emptySegments
-        case missingAudioTrack
-        case readerSetupFailed
-        case readFailed
-        case emptyAudio
-        case invalidIndex
-        case networkResponse
+        return windows
     }
 }

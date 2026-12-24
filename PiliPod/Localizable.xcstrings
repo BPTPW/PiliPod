@@ -485,22 +485,6 @@
     "Aa" : {
       "shouldTranslate" : false
     },
-    "Audio Energy" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio Energy"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声エネルギー"
-          }
-        }
-      }
-    },
     "BPTPW/PiliPod" : {
       "shouldTranslate" : false
     },
@@ -585,22 +569,6 @@
         }
       }
     },
-    "envelope loading" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading audio envelope"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声エンベロープを読み込み中"
-          }
-        }
-      }
-    },
     "followinglist.search.placeholder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -620,34 +588,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索关注"
-          }
-        }
-      }
-    },
-    "frames %lld" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld frame"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld frames"
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lldフレーム"
           }
         }
       }
@@ -820,22 +760,6 @@
         }
       }
     },
-    "paused" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paused"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一時停止中"
-          }
-        }
-      }
-    },
     "permission.private" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -894,22 +818,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PiliPod"
-          }
-        }
-      }
-    },
-    "playing" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playing"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再生中"
           }
         }
       }
@@ -7564,6 +7472,214 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "デフォルト画質"
+          }
+        }
+      }
+    },
+    "PCM %@ Hz · %lld 声道" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PCM %@ Hz · %lld ch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PCM %@ Hz · %lld ch"
+          }
+        }
+      }
+    },
+    "分析预读 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis lookahead %@ s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析の先読み %@ 秒"
+          }
+        }
+      }
+    },
+    "实时能量" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Energy"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リアルタイム音声レベル"
+          }
+        }
+      }
+    },
+    "已分析 %lld 个音频缓冲区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzed buffers: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析済みバッファ：%lld"
+          }
+        }
+      }
+    },
+    "当前播放不支持实时音频能量" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live audio energy is unavailable for this playback"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の再生ではリアルタイム音声レベルを利用できません"
+          }
+        }
+      }
+    },
+    "等待音频样本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for audio samples"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声サンプルを待機中"
+          }
+        }
+      }
+    },
+    "纯音频 HLS" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-only HLS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声のみのHLS"
+          }
+        }
+      }
+    },
+    "纯音频流未就绪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-only stream preparing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声ストリームを準備中"
+          }
+        }
+      }
+    },
+    "背景调试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background Debug"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景のデバッグ"
+          }
+        }
+      }
+    },
+    "背景随音乐闪烁已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-reactive background is off"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音に反応する背景はオフです"
+          }
+        }
+      }
+    },
+    "采样偏差 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample offset %@ s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプルのずれ %@ 秒"
+          }
+        }
+      }
+    },
+    "音频样本暂未更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recent audio samples"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい音声サンプルがありません"
+          }
+        }
+      }
+    },
+    "音频缓冲中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffering audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声をバッファリング中"
           }
         }
       }

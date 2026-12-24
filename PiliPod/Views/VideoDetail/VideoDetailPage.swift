@@ -824,8 +824,8 @@ struct VideoDetailPage: View {
             viewModel.player?.setListenVideoModeActive(isPresented)
             if isPresented {
                 viewModel.player?.stopPictureInPicture()
-                syncSystemMediaControl(reason: "listen-video-opened")
             }
+            syncSystemMediaControl(reason: isPresented ? "listen-video-opened" : "listen-video-closed")
         }
         .onChange(of: viewModel.cid) { _, _ in
             // A new page can expose a different subtitle set; always begin
@@ -910,7 +910,6 @@ struct VideoDetailPage: View {
         }
         .onDisappear {
             if let player = bindableViewModel.player {
-                player.setListenVideoModeActive(false)
                 let isRetainedForPictureInPicture =
                     ManualPictureInPictureCoordinator.shared.isRetaining(player)
                 // Capture the final position before AVPlayer releases its item.
@@ -924,6 +923,7 @@ struct VideoDetailPage: View {
                 if !isRetainedForPictureInPicture {
                     player.stop()
                 }
+                player.setListenVideoModeActive(false)
             }
 #if canImport(UIKit)
             if let player = bindableViewModel.player,

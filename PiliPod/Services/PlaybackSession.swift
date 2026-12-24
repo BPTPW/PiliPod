@@ -15,6 +15,7 @@ struct PlayerUIPlaybackSnapshot: Equatable {
     var isBuffering = false
     var loadingSpeedBytesPerSecond: Double = 0
     var hlsBridgeDiagnostics = HLSBridgeDiagnostics()
+    var isAudioOnlyHLS = false
 }
 
 struct HLSBridgeDiagnostics: Equatable {
@@ -68,8 +69,7 @@ final class PlaybackSession: NSObject {
     private(set) var listenVideoAudioEnergy: Float = 0
     private(set) var listenVideoAudioEnergyEnabled: Bool
     private(set) var listenVideoAudioDebugEnabled: Bool
-    private(set) var listenVideoAudioEnvelopeTime: TimeInterval?
-    private(set) var listenVideoAudioEnvelopeFrameCount = 0
+    private(set) var listenVideoAudioDiagnostics = ListenVideoAudioDiagnostics()
 
     private let httpHeaders: [String: String]
 
@@ -108,9 +108,9 @@ final class PlaybackSession: NSObject {
         }
         avPlayerSession
             .onListenVideoAudioEnergy = { [weak self] in self?.listenVideoAudioEnergy = $0 }
-        avPlayerSession.onListenVideoAudioEnvelopeDebug = { [weak self] _, frameTime, frameCount in
-            self?.listenVideoAudioEnvelopeTime = frameTime
-            self?.listenVideoAudioEnvelopeFrameCount = frameCount
+        avPlayerSession.onListenVideoAudioDiagnostics = { [weak self] diagnostics in
+            guard let self, self.listenVideoAudioDiagnostics != diagnostics else { return }
+            self.listenVideoAudioDiagnostics = diagnostics
         }
         settingsObserver = NotificationCenter.default.addObserver(
             forName: .audioVideoSettingsDidChange,
@@ -123,11 +123,6 @@ final class PlaybackSession: NSObject {
             self.ambientGradientDuration = settings.ambientGradientSpeed.duration
             self.listenVideoAudioEnergyEnabled = settings.listenVideoAudioEnergyEnabled
             self.listenVideoAudioDebugEnabled = settings.listenVideoAudioDebugEnabled
-            if !settings.listenVideoAudioEnergyEnabled {
-                self.listenVideoAudioEnergy = 0
-                self.listenVideoAudioEnvelopeTime = nil
-                self.listenVideoAudioEnvelopeFrameCount = 0
-            }
             if !settings.ambientModeEnabled { self.ambientPalette = .fallback }
             self.avPlayerSession.applyPlaybackSettings(settings)
             self.avPlayerSession
@@ -159,6 +154,7 @@ final class PlaybackSession: NSObject {
     }
 
     func stopPictureInPicture() { avPlayerSession.stopPictureInPicture() }
+    @MainActor
     func setListenVideoModeActive(_ active: Bool) {
         avPlayerSession.setListenVideoModeActive(active)
     }

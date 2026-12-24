@@ -24,6 +24,11 @@ struct ListenVideoPlayerSheet: View {
 
     private var snapshot: PlayerUIPlaybackSnapshot { player.uiSnapshot }
 
+    private var supportsRealtimeEnergy: Bool {
+        if #available(iOS 27.0, *) { return true }
+        return false
+    }
+
     static var presentationBackground: LinearGradient {
         LinearGradient(
             colors: [
@@ -133,24 +138,23 @@ struct ListenVideoPlayerSheet: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Group {
-                    if player.listenVideoAudioDebugEnabled {
-                        ListenVideoAudioDebugOverlay(
-                            energy: player.listenVideoAudioEnergy,
-                            isPlaying: snapshot.isPlaying,
-                            playbackTime: snapshot.currentTime,
-                            envelopeTime: player.listenVideoAudioEnvelopeTime,
-                            envelopeFrameCount: player.listenVideoAudioEnvelopeFrameCount
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.top, max(geo.safeAreaInsets.top + 12, 46))
-                .padding(.leading, 14)
             }
-            .offset(y: dismissalOffset)
             .contentShape(Rectangle())
             .simultaneousGesture(dismissGesture(height: geo.size.height))
+            .overlay(alignment: .topLeading) {
+                if player.listenVideoAudioDebugEnabled {
+                    ListenVideoAudioDebugOverlay(
+                        energy: player.listenVideoAudioEnergy,
+                        snapshot: snapshot,
+                        audio: player.listenVideoAudioDiagnostics,
+                        supportsRealtimeEnergy: supportsRealtimeEnergy,
+                        energyEnabled: player.listenVideoAudioEnergyEnabled
+                    )
+                    .padding(.top, max(geo.safeAreaInsets.top + 12, 46))
+                    .padding(.leading, 14)
+                }
+            }
+            .offset(y: dismissalOffset)
         }
         .ignoresSafeArea(edges: .top)
         .onAppear {
@@ -180,7 +184,7 @@ struct ListenVideoPlayerSheet: View {
         ListenVideoDynamicBackground(
             palette: artworkPalette,
             audioEnergy: player.listenVideoAudioEnergy,
-            isPlaying: snapshot.isPlaying
+            isPlaying: snapshot.isPlaying && !snapshot.isBuffering
         )
     }
 
@@ -231,41 +235,57 @@ struct ListenVideoPlayerSheet: View {
 
 private struct ListenVideoAudioDebugOverlay: View {
     let energy: Float
-    let isPlaying: Bool
-    let playbackTime: TimeInterval
-    let envelopeTime: TimeInterval?
-    let envelopeFrameCount: Int
+    let snapshot: PlayerUIPlaybackSnapshot
+    let audio: ListenVideoAudioDiagnostics
+
+    let supportsRealtimeEnergy: Bool
+    let energyEnabled: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Audio Energy")
+        VStack(alignment: .leading, spacing: 4) {
+            Text("背景调试")
                 .font(.system(size: 11, weight: .semibold))
-            Text(String(format: "%.4f  (%d%%)", energy, Int(min(max(energy, 0), 1) * 100)))
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-            Text(String(format: "player %.2fs", playbackTime))
-                .font(.system(size: 10, design: .monospaced))
-            if let envelopeTime {
-                Text(String(
-                    format: "envelope %.2fs  delta %+.2fs",
-                    envelopeTime,
-                    envelopeTime - playbackTime
-                ))
-                .font(.system(size: 10, design: .monospaced))
-            } else {
-                Text("envelope loading")
-                    .font(.system(size: 10, design: .monospaced))
+
+            Group {
+                Text(snapshot.isAudioOnlyHLS ? "纯音频 HLS" : "纯音频流未就绪")
+                if !supportsRealtimeEnergy {
+                    Text("当前播放不支持实时音频能量")
+                } else if !energyEnabled {
+                    Text("背景随音乐闪烁已关闭")
+                } else {
+                    HStack(spacing: 4) {
+                        Text("实时能量")
+                        Text(energy, format: .percent.precision(.fractionLength(0)))
+                    }
+                    if let sampleRate = audio.sampleRate, let channelCount = audio.channelCount {
+                        Text("PCM \(sampleRate.formatted(.number.grouping(.never))) Hz · \(channelCount) 声道")
+                        Text("已分析 \(audio.bufferCount) 个音频缓冲区")
+                    }
+                    if snapshot.isBuffering {
+                        Text("音频缓冲中")
+                    } else if !snapshot.isPlaying {
+                        Text("已暂停")
+                    } else if audio.bufferCount == 0 {
+                        Text("等待音频样本")
+                    } else {
+                        if let offset = audio.sampleOffset {
+                            Text("采样偏差 \(offset.formatted(.number.precision(.fractionLength(2)))) 秒")
+                        } else {
+                            Text("音频样本暂未更新")
+                        }
+                        Text("分析预读 \(audio.secondsAhead.formatted(.number.precision(.fractionLength(2)))) 秒")
+                    }
+                }
             }
-            Text("frames \(envelopeFrameCount)")
-                .font(.system(size: 10, design: .monospaced))
-            Text(isPlaying ? "playing" : "paused")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.72))
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.76))
         }
+        .font(.system(size: 11))
         .foregroundStyle(.white)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .allowsHitTesting(false)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(width: 250)
+        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -321,30 +341,34 @@ private struct ListenVideoDynamicBackground: View {
     let audioEnergy: Float
     let isPlaying: Bool
 
+    @State private var phaseOrigin = Date()
+    @State private var phaseAtOrigin = 0.0
+    @State private var pulse = PulseTransition()
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var colors: [Color] {
-        let source = palette == .fallback ? Self.fallbackPalette : palette
-        return [
-            source.topLeading.swiftUIColor,
-            source.topTrailing.swiftUIColor,
-            source.bottomLeading.swiftUIColor,
-            source.bottomTrailing.swiftUIColor,
-        ]
+    private var isAnimating: Bool { !reduceMotion && isPlaying }
+
+    private var effectiveSpeed: Double { isAnimating ? 1 : 0 }
+
+    private var pulseTarget: Double {
+        isAnimating ? min(pow(max(Double(audioEnergy), 0), 0.75) * 1.5, 1) : 0
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-            let time = reduceMotion || !isPlaying
-                ? 0
-                : context.date.timeIntervalSinceReferenceDate
-            let phase = Float(time)
-            let horizontalMotion = sin(phase * 0.72) * 0.16
-            let verticalMotion = cos(phase * 0.56) * 0.14
-            let highlight = reduceMotion || !isPlaying ? 0 : min(max(audioEnergy, 0), 1)
-            let highlightDriftX = CGFloat(sin(phase * 0.42) * 120 + horizontalMotion * 300)
-            let highlightDriftY = CGFloat(cos(phase * 0.34) * 100 + verticalMotion * 260)
-            let highlightSize = 380 + CGFloat(highlight) * 100
+        let colors = BackgroundColors(palette: palette == .fallback ? Self.fallbackPalette : palette)
+
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { context in
+            let time = max(context.date.timeIntervalSince(phaseOrigin), 0)
+            let phase = Float(phaseAtOrigin + time * effectiveSpeed)
+            let amount: Float = reduceMotion ? 0 : 1
+            let horizontalMotion = sin(phase * 0.72) * 0.16 * amount
+            let verticalMotion = cos(phase * 0.56) * 0.14 * amount
+            let highlight = isAnimating ? pulse.value(at: context.date) : 0
+            let glowCenter = UnitPoint(
+                x: 0.68 + CGFloat(sin(phase * 0.52) * 0.20 * amount),
+                y: 0.26 + CGFloat(cos(phase * 0.37) * 0.17 * amount)
+            )
 
             MeshGradient(
                 width: 3,
@@ -364,32 +388,116 @@ private struct ListenVideoDynamicBackground: View {
                         1
                     ),
                 ],
-                colors: [
-                    colors[0], colors[1], colors[0],
-                    colors[2], colors[3], colors[1],
-                    colors[2], colors[0], colors[3],
-                ]
+                colors: colors.mesh
             )
             .scaleEffect(1.10)
             .blur(radius: 42, opaque: true)
             .overlay {
                 RadialGradient(
                     colors: [
-                        colors[1].opacity(0.08 + Double(highlight) * 0.50),
-                        colors[3].opacity(0.03 + Double(highlight) * 0.18),
+                        colors.glow.opacity(colors.glowOpacity),
+                        colors.glow.opacity(colors.glowOpacity * 0.44),
                         .clear,
                     ],
-                    center: .center,
+                    center: glowCenter,
                     startRadius: 0,
-                    endRadius: highlightSize * 0.55
+                    endRadius: 310
                 )
-                .frame(width: highlightSize, height: highlightSize)
-                .offset(x: 118 + highlightDriftX, y: -106 + highlightDriftY)
-                .blur(radius: 14)
             }
-            .overlay(Color.black.opacity(0.31))
+            .overlay {
+                RadialGradient(
+                    colors: [
+                        colors.flash.opacity(highlight * 0.60),
+                        colors.glow.opacity(highlight * 0.18),
+                        .clear,
+                    ],
+                    center: glowCenter,
+                    startRadius: 0,
+                    endRadius: 270 + CGFloat(highlight) * 110
+                )
+            }
+            .overlay(Color.black.opacity(0.28))
             .clipped()
             .allowsHitTesting(false)
+        }
+        .onChange(of: effectiveSpeed) { previousSpeed, _ in
+            let now = Date()
+            phaseAtOrigin += max(now.timeIntervalSince(phaseOrigin), 0) * previousSpeed
+            phaseOrigin = now
+        }
+        .onChange(of: pulseTarget, initial: true) { _, target in
+            let now = Date()
+            let current = pulse.value(at: now)
+            pulse = PulseTransition(
+                start: now,
+                from: isAnimating ? current : 0,
+                target: target,
+                duration: target > current ? 0.04 : 0.24
+            )
+        }
+    }
+
+    private struct PulseTransition {
+        var start = Date()
+        var from = 0.0
+        var target = 0.0
+        var duration = 0.24
+
+        func value(at date: Date) -> Double {
+            let progress = min(max(date.timeIntervalSince(start) / duration, 0), 1)
+            return target + (from - target) * pow(1 - progress, 2)
+        }
+    }
+
+    private struct BackgroundColors {
+        let mesh: [Color]
+        let glow: Color
+        let flash: Color
+        let glowOpacity: Double
+
+        init(palette: AmbientPalette) {
+            let source = [palette.topLeading, palette.topTrailing, palette.bottomLeading, palette.bottomTrailing]
+            let luminances = source.map(Self.luminance)
+            let lumaSpread = (luminances.max() ?? 0) - (luminances.min() ?? 0)
+            let channelSpread = max(
+                Self.spread(source.map(\.red)),
+                Self.spread(source.map(\.green)),
+                Self.spread(source.map(\.blue))
+            )
+            let contrastBoost = max(1 - max(lumaSpread, channelSpread * 0.65) / 0.26, 0)
+            let base = zip(source, luminances).map { Self.shade($0, brightness: 0.16 + $1 * 0.38) }
+            let bright = Self.shade(
+                palette.topTrailing, brightness: 0.48 + luminances[1] * 0.19 + contrastBoost * 0.14
+            )
+            let shadow = Self.shade(
+                palette.bottomLeading, brightness: 0.11 + luminances[2] * 0.20 - contrastBoost * 0.06
+            )
+            let glowSource = source[luminances.firstIndex(of: luminances.max() ?? 0) ?? 1]
+
+            mesh = [base[0], bright, base[1], shadow, bright, base[1], base[2], base[0], base[3]]
+            glow = Self.shade(glowSource, brightness: 0.73)
+            flash = Self.shade(glowSource, brightness: 0.91)
+            glowOpacity = 0.11 + contrastBoost * 0.14
+        }
+
+        private static func luminance(_ color: AmbientColor) -> Double {
+            color.red * 0.2126 + color.green * 0.7152 + color.blue * 0.0722
+        }
+
+        private static func spread(_ values: [Double]) -> Double {
+            (values.max() ?? 0) - (values.min() ?? 0)
+        }
+
+        private static func shade(_ color: AmbientColor, brightness: Double) -> Color {
+            let current = luminance(color)
+            func adjusted(_ component: Double) -> Double {
+                if brightness < current {
+                    return component * brightness / current
+                }
+                guard current < 1 else { return component }
+                return component + (1 - component) * (brightness - current) / (1 - current)
+            }
+            return Color(.sRGB, red: adjusted(color.red), green: adjusted(color.green), blue: adjusted(color.blue))
         }
     }
 
@@ -674,6 +782,31 @@ private struct MarqueeTitle: View {
 }
 
 #if DEBUG
+    #Preview("Listen Video Debug Overlay") {
+        ListenVideoAudioDebugOverlay(
+            energy: 0.42,
+            snapshot: PlayerUIPlaybackSnapshot(currentTime: 18.62, isPlaying: true, isAudioOnlyHLS: true),
+            audio: ListenVideoAudioDiagnostics(
+                sampleOffset: -0.02, secondsAhead: 0.29, bufferCount: 812, sampleRate: 24_000, channelCount: 1
+            ),
+            supportsRealtimeEnergy: true, energyEnabled: true
+        )
+        .padding()
+    }
+
+    #Preview("Listen Video Low-Contrast Background") {
+        ListenVideoDynamicBackground(
+            palette: AmbientPalette(
+                topLeading: AmbientColor(red: 0.32, green: 0.34, blue: 0.36),
+                topTrailing: AmbientColor(red: 0.34, green: 0.35, blue: 0.36),
+                bottomLeading: AmbientColor(red: 0.32, green: 0.33, blue: 0.35),
+                bottomTrailing: AmbientColor(red: 0.31, green: 0.33, blue: 0.34)
+            ),
+            audioEnergy: 0.32, isPlaying: true
+        )
+        .ignoresSafeArea()
+    }
+
     #Preview {
         ListenVideoPlayerSheet(
             player: PlaybackSession(), coverURL: URL(string: PreviewSamples.cover),
