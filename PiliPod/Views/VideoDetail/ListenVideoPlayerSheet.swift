@@ -16,6 +16,9 @@ struct ListenVideoPlayerSheet: View {
     var onPreviousTrack: (() -> Void)? = nil
     var onNextTrack: (() -> Void)? = nil
     var trackCID = 0
+    var isSmartMixing = false
+    var incomingTrack: AudioAnalysisRecord?
+    var smartMix: SmartMixEngine?
 
     @State private var systemVolume = SystemVolumeController()
     @State private var volume: Double = 0.5
@@ -34,6 +37,13 @@ struct ListenVideoPlayerSheet: View {
     @Environment(\.dismiss) private var dismissPresentation
 
     private var snapshot: PlayerUIPlaybackSnapshot { player.uiSnapshot }
+    private var isPlaying: Bool { incomingTrack != nil || snapshot.isPlaying }
+    private var displayedTitle: String { incomingTrack?.title ?? title }
+    private var displayedArtist: String { incomingTrack?.artist ?? artist }
+    private var displayedCoverURL: URL? {
+        if let incomingTrack { return URL(string: incomingTrack.cover) }
+        return coverURL
+    }
 
     private var supportsRealtimeEnergy: Bool {
         if #available(iOS 27.0, *) { return true }
@@ -66,7 +76,7 @@ struct ListenVideoPlayerSheet: View {
                 .offset(y: -geo.safeAreaInsets.top)
 
                 let maximumArtworkSide = max(1, min(geo.size.width - 56, 360))
-                let artworkSide = maximumArtworkSide * (snapshot.isPlaying ? 1 : 0.88)
+                let artworkSide = maximumArtworkSide * (isPlaying ? 1 : 0.88)
 
                 VStack(spacing: 0) {
                     Spacer(minLength: max(geo.safeAreaInsets.top + 10, 34))
@@ -93,32 +103,36 @@ struct ListenVideoPlayerSheet: View {
                         reduceMotion
                             ? .easeOut(duration: 0.18)
                             : .spring(response: 0.58, dampingFraction: 0.56),
-                        value: snapshot.isPlaying
+                        value: isPlaying
                     )
 
                     Spacer(minLength: 28)
 
                     VStack(alignment: .leading, spacing: 7) {
-                        MarqueeTitle(text: title)
+                        MarqueeTitle(text: displayedTitle)
                             .font(.system(size: 21, weight: .semibold))
                             .foregroundStyle(Color.white)
 
-                        Text(artist.isEmpty ? "--" : artist)
+                        Text(displayedArtist.isEmpty ? "--" : displayedArtist)
                             .font(.system(size: 16, weight: .regular))
                             .foregroundStyle(Color.white.opacity(0.56))
                             .lineLimit(1)
                     }
                     .padding(.horizontal, 28)
 
-                    ListenVideoProgressControl(
-                        currentTime: snapshot.currentTime,
-                        duration: snapshot.duration,
-                        bufferedUntil: snapshot.bufferedUntil,
-                        segments: segments,
-                        onSeek: onSeek
-                    )
-                    .id(trackCID)
-                    .id(ObjectIdentifier(player))
+                    TimelineView(.animation(minimumInterval: 1 / 20, paused: incomingTrack == nil)) { _ in
+                        ListenVideoProgressControl(
+                            currentTime: incomingTrack == nil ? snapshot.currentTime : (smartMix?.incomingTime ?? 0),
+                            duration: incomingTrack?.duration ?? snapshot.duration,
+                            bufferedUntil: incomingTrack?.duration ?? snapshot.bufferedUntil,
+                            segments: incomingTrack == nil ? segments : [],
+                            showsSmartMixing: isSmartMixing,
+                            trackCID: incomingTrack?.cid ?? trackCID,
+                            onSeek: onSeek
+                        )
+                    }
+                    .allowsHitTesting(incomingTrack == nil)
+                    .accessibilityRespondsToUserInteraction(incomingTrack == nil)
                     .frame(width: maximumArtworkSide)
                     .padding(.top, 25)
 
@@ -134,7 +148,7 @@ struct ListenVideoPlayerSheet: View {
                         .accessibilityLabel("上一曲")
 
                         ListenVideoPlayPauseButton(
-                            isPlaying: snapshot.isPlaying,
+                            isPlaying: isPlaying,
                             action: onTogglePlayPause
                         )
 
@@ -182,8 +196,8 @@ struct ListenVideoPlayerSheet: View {
             volume = systemVolume.currentVolume
         }
         #if canImport(UIKit)
-            .task(id: coverURL) {
-                await loadArtwork(for: coverURL)
+            .task(id: displayedCoverURL) {
+                await loadArtwork(for: displayedCoverURL)
             }
         #endif
     }
@@ -192,7 +206,7 @@ struct ListenVideoPlayerSheet: View {
     private var coverArtwork: some View {
         #if canImport(UIKit)
             if let artwork {
-                ListenVideoArtwork(image: artwork.image, addsShadow: snapshot.isPlaying)
+                ListenVideoArtwork(image: artwork.image, addsShadow: isPlaying)
                     .id(artwork.url)
                     .transition(.opacity)
             }
@@ -208,7 +222,7 @@ struct ListenVideoPlayerSheet: View {
         return ListenVideoDynamicBackground(
             palette: palette,
             levels: player.listenVideoBandLevels,
-            isPlaying: snapshot.isPlaying && !snapshot.isBuffering
+            isPlaying: isPlaying && (incomingTrack != nil || !snapshot.isBuffering)
         )
     }
 
@@ -702,6 +716,8 @@ private struct ListenVideoProgressControl: View {
     let duration: TimeInterval
     let bufferedUntil: TimeInterval
     let segments: [ProgressSegment]
+    let showsSmartMixing: Bool
+    let trackCID: Int
     let onSeek: (TimeInterval) -> Void
 
     @State private var isDragging = false
@@ -742,6 +758,15 @@ private struct ListenVideoProgressControl: View {
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(Color.white.opacity(opacity))
                 .frame(width: width)
+                .overlay {
+                    Text("智能混音")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .opacity(showsSmartMixing ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.35), value: showsSmartMixing)
+                        .accessibilityHidden(!showsSmartMixing)
+                        .allowsHitTesting(false)
+                }
             }
             .scaleEffect(scale)
             .contentShape(Rectangle())
@@ -750,6 +775,11 @@ private struct ListenVideoProgressControl: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: 54)
+        .onChange(of: trackCID) { _, _ in
+            isDragging = false
+            dragProgress = nil
+            dragStartProgress = nil
+        }
         .animation(.spring(response: 0.28, dampingFraction: 0.76), value: isDragging)
     }
 

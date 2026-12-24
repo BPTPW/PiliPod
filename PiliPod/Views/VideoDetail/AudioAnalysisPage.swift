@@ -17,7 +17,12 @@ struct AudioAnalysisPage: View {
                 VStack(alignment: .leading, spacing: 20) {
                     if model.duration > 0 {
                         playerControls
-                        if let progress = model.progress { analysisProgress(progress) }
+                        if model.isCachingAudio {
+                            ProgressView("正在缓存播放音频")
+                                .analysisCard()
+                        } else if let progress = model.progress {
+                            analysisProgress(progress)
+                        }
                         if let message = model.messageKey { statusMessage(message) }
                         timelines
                         if let diagnostics = model.result?.diagnostics {

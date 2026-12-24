@@ -70,17 +70,32 @@ final class PlaybackSession: NSObject {
     private(set) var listenVideoBandLevels = ListenVideoBandLevels()
     private(set) var listenVideoAudioEnergyEnabled: Bool
     private(set) var listenVideoAudioDebugEnabled: Bool
+    private(set) var smartMixEnabled: Bool
     private(set) var listenVideoAudioDiagnostics = ListenVideoAudioDiagnostics()
 
     private let httpHeaders: [String: String]
 
+    private static var playbackHeaders: [String: String] {
+        [
+            "Cookie": LoginSession.shared.cookieString,
+            "User-Agent": "Mozilla/5.0 BiliIOS/1.0",
+            "Referer": "https://www.bilibili.com/",
+            "Origin": "https://www.bilibili.com",
+        ]
+    }
+
     func audioCacheRequests(for stream: DashStream) -> [URLRequest] {
-        PlaybackCDNPlanner.deduplicated([stream.audioURL] + stream.audioURLCandidates).compactMap { url in
+        Self.audioCacheRequests(for: stream, headers: httpHeaders)
+    }
+
+    static func audioCacheRequests(for stream: DashStream, headers: [String: String]? = nil) -> [URLRequest] {
+        let headers = headers ?? playbackHeaders
+        return PlaybackCDNPlanner.deduplicated([stream.audioURL] + stream.audioURLCandidates).compactMap { url in
             guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
                 return nil
             }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-            for (name, value) in httpHeaders {
+            for (name, value) in headers {
                 request.setValue(value, forHTTPHeaderField: name)
             }
             return request
@@ -88,17 +103,13 @@ final class PlaybackSession: NSObject {
     }
 
     override init() {
-        httpHeaders = [
-            "Cookie": LoginSession.shared.cookieString,
-            "User-Agent": "Mozilla/5.0 BiliIOS/1.0",
-            "Referer": "https://www.bilibili.com/",
-            "Origin": "https://www.bilibili.com",
-        ]
+        httpHeaders = Self.playbackHeaders
         settings = AudioVideoSettingsStore.load()
         isAmbientModeEnabled = settings.ambientModeEnabled
         ambientGradientDuration = settings.ambientGradientSpeed.duration
         listenVideoAudioEnergyEnabled = settings.listenVideoAudioEnergyEnabled
         listenVideoAudioDebugEnabled = settings.listenVideoAudioDebugEnabled
+        smartMixEnabled = settings.smartMixEnabled
         avPlayerSession = AVPlayerSession(headers: httpHeaders, playbackSettings: settings)
         super.init()
 
@@ -143,6 +154,7 @@ final class PlaybackSession: NSObject {
             self.ambientGradientDuration = settings.ambientGradientSpeed.duration
             self.listenVideoAudioEnergyEnabled = settings.listenVideoAudioEnergyEnabled
             self.listenVideoAudioDebugEnabled = settings.listenVideoAudioDebugEnabled
+            self.smartMixEnabled = settings.smartMixEnabled
             if !settings.ambientModeEnabled { self.ambientPalette = .fallback }
             self.avPlayerSession.applyPlaybackSettings(settings)
             self.avPlayerSession
@@ -191,16 +203,23 @@ final class PlaybackSession: NSObject {
         )
     }
 
+    var playbackClockPosition: TimeInterval { avPlayerSession.playbackClockPosition }
+
+    func setVolume(_ volume: Float) { avPlayerSession.setVolume(volume) }
+
     @MainActor
     func play(
         stream: DashStream,
         initialSeekTime: TimeInterval? = nil,
-        startup: PlaybackStartupDiagnostics? = nil
+        startup: PlaybackStartupDiagnostics? = nil,
+        handoff: SmartMixHandoff? = nil
     ) {
         foregroundID = nil
         let diagnostics = startup ?? PlaybackStartupDiagnostics()
         startupDiagnostics = diagnostics
-        avPlayerSession.play(stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics)
+        avPlayerSession.play(
+            stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics, handoff: handoff
+        )
     }
 
     @MainActor

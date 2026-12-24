@@ -1,7 +1,7 @@
 import Foundation
 
-struct AudioBeatAnalysis: Sendable {
-    struct Beat: Sendable {
+struct AudioBeatAnalysis: Sendable, Codable {
+    struct Beat: Sendable, Codable {
         let time: TimeInterval
         /// Zero marks an estimated downbeat. Nil indicates an uncertain meter.
         let indexInBar: Int?
@@ -10,21 +10,21 @@ struct AudioBeatAnalysis: Sendable {
         var isDownbeat: Bool { isModelDownbeat || indexInBar == 0 }
     }
 
-    struct Section: Sendable {
+    struct Section: Sendable, Codable {
         let range: Range<TimeInterval>
         let bpm: Double
         let beatsPerBar: Int?
         let beats: [Beat]
     }
 
-    struct Region: Sendable {
+    struct Region: Sendable, Codable {
         let range: Range<TimeInterval>
         let sections: [Section]
         var closingBar: TimeInterval? = nil
     }
 
-    struct Diagnostics: Sendable {
-        struct CASMFallbacks: Sendable {
+    struct Diagnostics: Sendable, Codable {
+        struct CASMFallbacks: Sendable, Codable {
             var beatPassages = 0
             var downbeatPassages = 0
         }
@@ -35,7 +35,7 @@ struct AudioBeatAnalysis: Sendable {
         var casmFallbacks: CASMFallbacks? = nil
     }
 
-    struct Bounds: Equatable, Sendable {
+    struct Bounds: Equatable, Sendable, Codable {
         var headEnd: TimeInterval?
         var tailStart: TimeInterval?
     }
@@ -67,7 +67,7 @@ struct AudioBeatAnalysis: Sendable {
     }
 }
 
-struct AudioAnalysisWaveform: Sendable {
+struct AudioAnalysisWaveform: Sendable, Codable {
     let duration: TimeInterval
     let peaks: [Float]
     static let interval: TimeInterval = 0.05

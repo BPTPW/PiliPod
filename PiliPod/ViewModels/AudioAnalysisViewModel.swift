@@ -5,6 +5,10 @@ import Observation
 @Observable
 final class AudioAnalysisViewModel: Identifiable {
     let title: String
+    let bvid: String?
+    let cid: Int?
+    let artist: String
+    let cover: String
     private(set) var duration: TimeInterval = 0
     private(set) var currentTime: TimeInterval = 0
     private(set) var isPlaying = false
@@ -21,6 +25,8 @@ final class AudioAnalysisViewModel: Identifiable {
     @ObservationIgnored private let audioRequests: [URLRequest]
     @ObservationIgnored private var cachedAudio: PlaybackAudioCache?
     @ObservationIgnored private let excluded: [Range<TimeInterval>]
+    @ObservationIgnored private var decodedAudio = false
+    @ObservationIgnored private let attachesPlayback: Bool
     @ObservationIgnored private let analyzer = AudioBeatAnalyzer()
     @ObservationIgnored private let playback = AVPlayer()
     @ObservationIgnored private var timeObserver: Any?
@@ -29,16 +35,28 @@ final class AudioAnalysisViewModel: Identifiable {
 
     init(
         title: String, source: URL?, audioRequests: [URLRequest] = [],
-        excluded: [Range<TimeInterval>] = []
+        excluded: [Range<TimeInterval>] = [], bvid: String? = nil, cid: Int? = nil,
+        artist: String = "", cover: String = "", attachesPlayback: Bool = true
     ) {
         self.title = title
         self.source = source
         self.audioRequests = audioRequests
         self.excluded = excluded
+        self.bvid = bvid
+        self.cid = cid
+        self.artist = artist
+        self.cover = cover
+        self.attachesPlayback = attachesPlayback
+        if let bvid, let cid, let record = AudioAnalysisStore.record(bvid: bvid, cid: cid) {
+            duration = record.duration
+            waveform = record.waveform
+            result = record.result
+            bounds = record.bounds
+        }
     }
 
     var canRetry: Bool {
-        (source != nil || !audioRequests.isEmpty) && !isCachingAudio && progress == nil
+        hasAudioSource && !isCachingAudio && progress == nil
     }
 
     var canSetHeadEnd: Bool {
@@ -68,13 +86,16 @@ final class AudioAnalysisViewModel: Identifiable {
         analysisRevision += 1
     }
 
+    private var hasAudioSource: Bool {
+        source != nil || !audioRequests.isEmpty || (bvid != nil && (cid ?? 0) > 0)
+    }
+
     func analyze() async {
-        guard source != nil || !audioRequests.isEmpty else {
+        guard hasAudioSource else {
             messageKey = "没有可用的播放音频流。"
             return
         }
         let requestedBounds = bounds
-        let analyzer = analyzer
         let revision = analysisRevision
         let report: AudioBeatAnalyzer.Report = { [weak self] update in
             await self?.report(update, revision: revision)
@@ -89,37 +110,113 @@ final class AudioAnalysisViewModel: Identifiable {
 
         do {
             let localURL: URL
-            if let source {
+            if let source, FileManager.default.isReadableFile(atPath: source.path) {
                 localURL = source
             } else if let cachedAudio {
                 localURL = cachedAudio.url
             } else {
                 isCachingAudio = true
-                let cache = try await PlaybackAudioCache.download(audioRequests)
-                try Task.checkCancellation()
-                cachedAudio = cache
-                localURL = cache.url
-                isCachingAudio = false
+                var requests = audioRequests
+                if requests.isEmpty, let bvid, let cid {
+                    let stream = try await Self.resolveStream(bvid: bvid, cid: cid)
+                    if stream.audioURL.isFileURL {
+                        localURL = stream.audioURL
+                    } else {
+                        requests = PlaybackSession.audioCacheRequests(for: stream)
+                        localURL = try await cacheAudio(requests)
+                    }
+                } else {
+                    localURL = try await cacheAudio(requests)
+                }
             }
+
             progress = .init(stage: .opening, fraction: 0)
             let asset = try await analyzer.open(localURL)
             try Task.checkCancellation()
             duration = asset.duration
-            if playback.currentItem?.status == .failed { stop() }
-            if playback.currentItem == nil { attachPlayback(url: asset.url) }
-            if waveform == nil {
+            if attachesPlayback {
+                if playback.currentItem?.status == .failed { stop() }
+                if playback.currentItem == nil { attachPlayback(url: asset.url) }
+            }
+
+            if revision == 0, let result {
+                if let bvid, let cid, let record = AudioAnalysisStore.record(bvid: bvid, cid: cid),
+                   AudioAnalysisStore.audioURL(for: record) == nil {
+                    try persist(result, bounds: requestedBounds, source: localURL)
+                }
+                return
+            }
+            if !decodedAudio {
                 waveform = try await analyzer.decode(excluding: excluded, report: report)
+                decodedAudio = true
             }
             let analysis = try await analyzer.analyze(bounds: requestedBounds, report: report)
             try Task.checkCancellation()
+            try persist(analysis, bounds: requestedBounds, source: localURL)
             result = analysis
-        } catch is CancellationError {
-            return
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
             if duration == 0 { cachedAudio = nil }
             messageKey = isCachingAudio ? "无法缓存播放音频。" : "无法分析此音频。"
         }
+    }
+
+    private func cacheAudio(_ requests: [URLRequest]) async throws -> URL {
+        let cache = try await PlaybackAudioCache.download(requests)
+        try Task.checkCancellation()
+        cachedAudio = cache
+        isCachingAudio = false
+        return cache.url
+    }
+
+    private func persist(
+        _ result: AudioBeatAnalysis, bounds: AudioBeatAnalysis.Bounds, source: URL
+    ) throws {
+        guard let bvid, let cid, cid > 0 else { return }
+        try AudioAnalysisStore.save(
+            bvid: bvid, cid: cid, title: title, artist: artist, cover: cover, waveform: waveform,
+            result: result, bounds: bounds, excluded: excluded, sourceURL: source
+        )
+    }
+
+    static func prepareRecord(
+        bvid: String, cid: Int, title: String, artist: String, cover: String,
+        stream: DashStream? = nil, excluded: [Range<TimeInterval>] = []
+    ) async throws -> AudioAnalysisRecord {
+        if let existing = AudioAnalysisStore.record(bvid: bvid, cid: cid),
+           AudioAnalysisStore.audioURL(for: existing) != nil { return existing }
+
+        let model = AudioAnalysisViewModel(
+            title: title, source: stream?.audioURL.isFileURL == true ? stream?.audioURL : nil,
+            audioRequests: stream.map { PlaybackSession.audioCacheRequests(for: $0) } ?? [],
+            excluded: excluded, bvid: bvid, cid: cid, artist: artist, cover: cover,
+            attachesPlayback: false
+        )
+        await model.analyze()
+        try Task.checkCancellation()
+        guard let record = AudioAnalysisStore.record(bvid: bvid, cid: cid),
+              AudioAnalysisStore.audioURL(for: record) != nil else {
+            throw AudioBeatAnalyzer.Failure.unreadableAudio
+        }
+        return record
+    }
+
+    private static func resolveStream(bvid: String, cid: Int) async throws -> DashStream {
+        if let cached = OfflineCacheStorage.loadPlayableAsset(bvid: bvid, cid: cid),
+           FileManager.default.isReadableFile(atPath: cached.stream.audioURL.path) {
+            return cached.stream
+        }
+        let response = try await BiliAPI.shared.fetchPlayUrl(bvid: bvid, cid: cid)
+        let settings = AudioVideoSettingsStore.load()
+        let options = DashStreamSelector.qualityOptions(from: response)
+        guard let quality = DashStreamSelector.resolvePreferredQualityCode(
+            from: options.map(\.code), preferred: settings.defaultQuality
+        ), let stream = DashStreamSelector.selectStream(
+            from: response, qualityCode: quality, preferredCodec: settings.preferredCodec
+        ) else {
+            throw APIError.noVideoOrAudio
+        }
+        return stream.applying(dolbyEnabled: settings.defaultDolbyAudioEnabled && stream.supportsDolby)
     }
 
     func togglePlayback() {

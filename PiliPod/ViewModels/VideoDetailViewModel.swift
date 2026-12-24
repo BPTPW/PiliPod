@@ -183,7 +183,7 @@ class VideoDetailViewModel {
 
     func loadVideoData(
         preload: VideoDetailPreload? = nil,
-        startPosition: StartPosition = .resumeHistory
+        startPosition: StartPosition = .resumeHistory, handoff: SmartMixHandoff? = nil
     ) async {
         guard videoDetail == nil, !isLoading else { return }
         isLoading = true
@@ -444,7 +444,7 @@ class VideoDetailViewModel {
                         player.play(
                             stream: cachedAsset.stream,
                             initialSeekTime: self.initialSeekTime,
-                            startup: startup
+                            startup: startup, handoff: handoff
                         )
                         player.setPlaybackRate(self.selectedPlaybackRate)
                     }
@@ -494,7 +494,7 @@ class VideoDetailViewModel {
                         player.play(
                             stream: self.dashStream!,
                             initialSeekTime: self.initialSeekTime,
-                            startup: startup
+                            startup: startup, handoff: handoff
                         )
                         player.setPlaybackRate(self.selectedPlaybackRate)
                     }
@@ -742,7 +742,7 @@ class VideoDetailViewModel {
     }
 
     @MainActor
-    func switchToPage(_ page: VideoPageListItem, shouldPlay: Bool? = nil) async {
+    func switchToPage(_ page: VideoPageListItem, shouldPlay: Bool? = nil, handoff: SmartMixHandoff? = nil) async {
         guard page.cid > 0, page.cid != cid, !Task.isCancelled else { return }
 
         let resumeAfterSwitch = shouldPlay ?? player?.wantsPlayback ?? true
@@ -785,7 +785,7 @@ class VideoDetailViewModel {
                 isDolbyEnabled = false
 
                 if let player {
-                    player.play(stream: cachedAsset.stream, startup: startup)
+                    player.play(stream: cachedAsset.stream, startup: startup, handoff: handoff)
                     player.setPlaybackRate(selectedPlaybackRate)
                     if resumeAfterSwitch {
                         player.resume()
@@ -863,7 +863,7 @@ class VideoDetailViewModel {
             isPlayingOfflineCache = false
 
             if let player {
-                player.play(stream: dashStream!, startup: startup)
+                player.play(stream: dashStream!, startup: startup, handoff: handoff)
                 player.setPlaybackRate(selectedPlaybackRate)
                 if resumeAfterSwitch {
                     player.resume()

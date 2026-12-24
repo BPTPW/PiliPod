@@ -71,6 +71,11 @@ private struct PlayerSettingsView: View {
                     .tint(Color("BiliPink"))
                 Toggle("显示调试信息", isOn: $settings.listenVideoAudioDebugEnabled)
                     .tint(Color("BiliPink"))
+                Toggle("智能混音", isOn: $settings.smartMixEnabled)
+                    .tint(Color("BiliPink"))
+                NavigationLink("音乐分析结果") {
+                    AudioAnalysisLibraryView()
+                }
             } header: {
                 Text("听视频")
             }
@@ -118,6 +123,7 @@ private struct PlayerSettingsView: View {
                         .listenVideoAudioEnergyEnabled
                     settings.listenVideoAudioDebugEnabled = defaultSettings
                         .listenVideoAudioDebugEnabled
+                    settings.smartMixEnabled = defaultSettings.smartMixEnabled
                     settings.videoProgressBarStyle = defaultSettings.videoProgressBarStyle
                 }
             }

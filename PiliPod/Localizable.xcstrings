@@ -4703,6 +4703,22 @@
         }
       }
     },
+    "智能混音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Mix"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートミックス"
+          }
+        }
+      }
+    },
     "暂停" : {
       "localizations" : {
         "en" : {
@@ -4927,6 +4943,22 @@
         }
       }
     },
+    "暂无音乐分析结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Music Analysis Results"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽分析結果がありません"
+          }
+        }
+      }
+    },
     "暂时无法读取账号屏蔽词。" : {
       "localizations" : {
         "en" : {
@@ -5019,6 +5051,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "サーバーの状態"
+          }
+        }
+      }
+    },
+    "未知作者" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown creator"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿者不明"
           }
         }
       }
@@ -7984,6 +8033,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "静止弾幕の表示時間"
+          }
+        }
+      }
+    },
+    "音乐分析结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music Analysis Results"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽分析結果"
           }
         }
       }
