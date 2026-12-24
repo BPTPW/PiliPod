@@ -581,12 +581,29 @@ public class BiliAuthService {
     ) async -> BiliLoginStatus {
         guard
             let urlString = payload["url"] as? String,
+            !urlString.isEmpty,
             let url = URL(string: urlString),
-            let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            let tmpCode = components.queryItems?.first(where: { $0.name == "tmp_token" })?.value,
-            let requestId = components.queryItems?.first(where: { $0.name == "request_id" })?.value,
-            let source = components.queryItems?.first(where: { $0.name == "source" })?.value
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else {
+            print("手机号验证缺失字段：url")
+            return .failed(code: -2006, message: "手机号验证参数解析失败")
+        }
+
+        let queryItems = components.queryItems ?? []
+        func queryValue(_ name: String) -> String? {
+            queryItems.first { $0.name == name && $0.value?.isEmpty == false }?.value
+        }
+
+        let tmpCode = queryValue("tmp_token")
+        let requestId = queryValue("request_id") ?? queryValue("requestId")
+        let source = queryValue("source")
+        guard let tmpCode, let requestId, let source else {
+            let missingFields = [
+                tmpCode == nil ? "tmp_token" : nil,
+                requestId == nil ? "request_id/requestId" : nil,
+                source == nil ? "source" : nil,
+            ].compactMap { $0 }
+            print("手机号验证缺失字段：\(missingFields.joined(separator: ", "))")
             return .failed(code: -2006, message: "手机号验证参数解析失败")
         }
 

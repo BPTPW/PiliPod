@@ -1,3 +1,9 @@
 {
-    "conventionalCommits.scopes": ["视频播放页", "本地化", "私信", "直播间"]
+    "conventionalCommits.scopes": [
+        "视频播放页",
+        "本地化",
+        "私信",
+        "直播间",
+        "账号"
+    ]
 }
