@@ -52,6 +52,22 @@
         }
       }
     },
+    "—" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "—"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "—"
+          }
+        }
+      }
+    },
     "—粉丝  —视频" : {
       "localizations" : {
         "en" : {
@@ -316,6 +332,22 @@
     },
     "%lld" : {
       "shouldTranslate" : false
+    },
+    "%lld 电池" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld batteries"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 電池"
+          }
+        }
+      }
     },
     "%lld/1000" : {
       "shouldTranslate" : false
@@ -643,6 +675,22 @@
         }
       }
     },
+    "Lv %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lv %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lv %lld"
+          }
+        }
+      }
+    },
     "MEDIA-SEQUENCE" : {
       "localizations" : {
         "en" : {
@@ -728,22 +776,6 @@
         }
       }
     },
-    "Lv %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lv %lld"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lv %lld"
-          }
-        }
-      }
-    },
     "P%lld" : {
       "localizations" : {
         "en" : {
@@ -756,6 +788,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "P%lld"
+          }
+        }
+      }
+    },
+    "PCM %@ Hz · %lld 声道" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PCM %@ Hz · %lld ch"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PCM %@ Hz · %lld ch"
           }
         }
       }
@@ -980,22 +1028,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "投稿者"
-          }
-        }
-      }
-    },
-    "%lld 电池" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld batteries"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 電池"
           }
         }
       }
@@ -1298,6 +1330,22 @@
         }
       }
     },
+    "中频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mid"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中域"
+          }
+        }
+      }
+    },
     "为大家节省了 %@ 片段" : {
       "localizations" : {
         "en" : {
@@ -1310,6 +1358,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "みんなのために %@ 件の断片を節約しました"
+          }
+        }
+      }
+    },
+    "主要 BPM" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main BPM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主要 BPM"
           }
         }
       }
@@ -1375,6 +1439,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "URLレスポンスキャッシュ、Library/Caches（オフライン保存した動画を除く）、tmp の一時ファイルが削除されます。カバー、アバター、絵文字、プレビュー画像のキャッシュは次回使用時に再作成されます。"
+          }
+        }
+      }
+    },
+    "低频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低域"
           }
         }
       }
@@ -1737,22 +1817,6 @@
         }
       }
     },
-    "暂时无法读取账号屏蔽词。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not load blocked keywords from your account."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アカウントのブロックキーワードを取得できませんでした。"
-          }
-        }
-      }
-    },
     "最低评分为 0 时关闭评分过滤。" : {
       "localizations" : {
         "en" : {
@@ -1945,6 +2009,22 @@
         }
       }
     },
+    "分析预读 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis lookahead %@ s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析の先読み %@ 秒"
+          }
+        }
+      }
+    },
     "分辨率" : {
       "localizations" : {
         "en" : {
@@ -2038,6 +2118,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "キャッシュ統計を更新"
+          }
+        }
+      }
+    },
+    "前进 10 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward 10 Seconds"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10秒進む"
           }
         }
       }
@@ -2426,6 +2522,22 @@
         }
       }
     },
+    "后退 10 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back 10 Seconds"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10秒戻る"
+          }
+        }
+      }
+    },
     "否" : {
       "localizations" : {
         "en" : {
@@ -2602,6 +2714,22 @@
         }
       }
     },
+    "头部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭"
+          }
+        }
+      }
+    },
     "字体大小" : {
       "localizations" : {
         "en" : {
@@ -2710,6 +2838,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安全リセット回数"
+          }
+        }
+      }
+    },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
+        }
+      }
+    },
+    "实时 BPM" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current BPM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の BPM"
           }
         }
       }
@@ -2955,6 +3115,22 @@
         }
       }
     },
+    "尾部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "末尾"
+          }
+        }
+      }
+    },
     "屏蔽" : {
       "localizations" : {
         "en" : {
@@ -3179,6 +3355,22 @@
         }
       }
     },
+    "已分析 %lld 个音频缓冲区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyzed buffers: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析済みバッファ：%lld"
+          }
+        }
+      }
+    },
     "已开启" : {
       "localizations" : {
         "en" : {
@@ -3273,55 +3465,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始用プレイリストの準備開始"
-          }
-        }
-      }
-    },
-    "未能完成屏蔽词修改，请核对账号词表。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Could not complete the change. Check your account’s blocked keywords."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "変更を完了できませんでした。アカウントのブロックキーワードを確認してください。"
-          }
-        }
-      }
-    },
-    "添加屏蔽关键词" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add blocked keyword"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ブロックするキーワードを追加"
-          }
-        }
-      }
-    },
-    "点击视频卡片" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video card tapped"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "動画カードをタップ"
           }
         }
       }
@@ -3490,6 +3633,22 @@
         }
       }
     },
+    "当前播放不支持实时音频能量" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live audio energy is unavailable for this playback"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の再生ではリアルタイム音声レベルを利用できません"
+          }
+        }
+      }
+    },
     "当前时间 currentTime" : {
       "localizations" : {
         "en" : {
@@ -3566,6 +3725,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "エラーが記録されると、ここに表示されます。"
+          }
+        }
+      }
+    },
+    "总时长" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体の長さ"
+          }
+        }
+      }
+    },
+    "总进度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Timeline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体のタイムライン"
+          }
+        }
+      }
+    },
+    "恢复自动范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Automatic Ranges"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動範囲に戻す"
           }
         }
       }
@@ -3870,6 +4077,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再生中"
+          }
+        }
+      }
+    },
+    "播放位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback Position"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生位置"
           }
         }
       }
@@ -4237,6 +4460,57 @@
         }
       }
     },
+    "无法分析此音频。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to analyze this audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この音声を解析できません。"
+          }
+        }
+      }
+    },
+    "无法播放本地音频。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to play the local audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカル音声を再生できません。"
+          }
+        }
+      }
+    },
+    "无法缓存播放音频。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to cache playback audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生音声をキャッシュできません。"
+          }
+        }
+      }
+    },
     "是" : {
       "localizations" : {
         "en" : {
@@ -4285,6 +4559,22 @@
         }
       }
     },
+    "显示小节分割（估算）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Estimated Bar Lines"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推定した小節線を表示"
+          }
+        }
+      }
+    },
     "显示弹幕" : {
       "localizations" : {
         "en" : {
@@ -4313,6 +4603,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "視覚効果"
+          }
+        }
+      }
+    },
+    "显示节拍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Beats"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拍を表示"
           }
         }
       }
@@ -4557,6 +4863,22 @@
         }
       }
     },
+    "暂时无法读取账号屏蔽词。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load blocked keywords from your account."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントのブロックキーワードを取得できませんでした。"
+          }
+        }
+      }
+    },
     "暂时没有可显示的搜索发现内容" : {
       "localizations" : {
         "en" : {
@@ -4637,6 +4959,22 @@
         }
       }
     },
+    "未能完成屏蔽词修改，请核对账号词表。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not complete the change. Check your account’s blocked keywords."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変更を完了できませんでした。アカウントのブロックキーワードを確認してください。"
+          }
+        }
+      }
+    },
     "未运行" : {
       "localizations" : {
         "en" : {
@@ -4686,6 +5024,22 @@
         }
       }
     },
+    "标准" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準"
+          }
+        }
+      }
+    },
     "样式" : {
       "localizations" : {
         "en" : {
@@ -4698,6 +5052,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "スタイル"
+          }
+        }
+      }
+    },
+    "正在估计全曲速度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimating overall tempo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体のテンポを推定しています"
           }
         }
       }
@@ -4750,6 +5120,38 @@
         }
       }
     },
+    "正在定位首尾节拍和小节" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locating intro and outro beats and bars"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭と末尾の拍と小節を特定しています"
+          }
+        }
+      }
+    },
+    "正在打开本地音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening local audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカル音声を開いています"
+          }
+        }
+      }
+    },
     "正在清理缓存" : {
       "localizations" : {
         "en" : {
@@ -4782,6 +5184,38 @@
         }
       }
     },
+    "正在缓存播放音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caching playback audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生音声をキャッシュしています"
+          }
+        }
+      }
+    },
+    "正在解码并提取音频特征" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoding and extracting audio features"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声をデコードして特徴量を抽出しています"
+          }
+        }
+      }
+    },
     "正常" : {
       "localizations" : {
         "en" : {
@@ -4794,22 +5228,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通常"
-          }
-        }
-      }
-    },
-    "标准" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "標準"
           }
         }
       }
@@ -4864,6 +5282,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アンビエントモード"
+          }
+        }
+      }
+    },
+    "没有可用的播放音频流。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No playback audio stream is available."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生できる音声ストリームがありません。"
           }
         }
       }
@@ -5076,6 +5511,22 @@
         }
       }
     },
+    "添加屏蔽关键词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add blocked keyword"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブロックするキーワードを追加"
+          }
+        }
+      }
+    },
     "添加缓存任务" : {
       "localizations" : {
         "en" : {
@@ -5268,6 +5719,39 @@
         }
       }
     },
+    "点击视频卡片" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video card tapped"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画カードをタップ"
+          }
+        }
+      }
+    },
+    "点赞数 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld likes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいね %lld 件"
+          }
+        }
+      }
+    },
     "片段处理方式" : {
       "localizations" : {
         "en" : {
@@ -5312,6 +5796,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ユーザーID"
+          }
+        }
+      }
+    },
+    "用户等级样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User Level Style"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ユーザーレベルの表示スタイル"
           }
         }
       }
@@ -5392,22 +5892,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ログインデータ"
-          }
-        }
-      }
-    },
-    "用户等级样式" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "User Level Style"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ユーザーレベルの表示スタイル"
           }
         }
       }
@@ -5540,22 +6024,6 @@
         }
       }
     },
-    "直播弹幕屏蔽词" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blocked live danmaku keywords"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ライブ弾幕のブロックキーワード"
-          }
-        }
-      }
-    },
     "直播弹幕最低评分" : {
       "localizations" : {
         "en" : {
@@ -5568,6 +6036,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ライブ弾幕の最低スコア"
+          }
+        }
+      }
+    },
+    "直播弹幕屏蔽词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocked live danmaku keywords"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブ弾幕のブロックキーワード"
           }
         }
       }
@@ -5760,22 +6244,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "超大バッファを使用することを確認"
-          }
-        }
-      }
-    },
-    "编辑屏蔽词" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit blocked keyword"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ブロックキーワードを編集"
           }
         }
       }
@@ -6168,6 +6636,22 @@
         }
       }
     },
+    "等待音频样本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for audio samples"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声サンプルを待機中"
+          }
+        }
+      }
+    },
     "等待首帧" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6181,6 +6665,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最初のフレームを待機中"
+          }
+        }
+      }
+    },
+    "简约" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simple"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シンプル"
           }
         }
       }
@@ -6201,18 +6701,34 @@
         }
       }
     },
-    "简约" : {
+    "纯音频 HLS" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simple"
+            "value" : "Audio-only HLS"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "シンプル"
+            "value" : "音声のみのHLS"
+          }
+        }
+      }
+    },
+    "纯音频流未就绪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-only stream preparing"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声ストリームを準備中"
           }
         }
       }
@@ -6415,6 +6931,22 @@
         }
       }
     },
+    "编辑屏蔽词" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit blocked keyword"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブロックキーワードを編集"
+          }
+        }
+      }
+    },
     "编辑用户ID" : {
       "localizations" : {
         "en" : {
@@ -6447,6 +6979,22 @@
         }
       }
     },
+    "背景调试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background Debug"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景のデバッグ"
+          }
+        }
+      }
+    },
     "背景透明度" : {
       "localizations" : {
         "en" : {
@@ -6475,6 +7023,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音楽に合わせて背景を明滅"
+          }
+        }
+      }
+    },
+    "背景随音乐闪烁已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-reactive background is off"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音に反応する背景はオフです"
           }
         }
       }
@@ -6544,22 +7108,6 @@
         }
       }
     },
-    "点赞数 %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld likes"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "いいね %lld 件"
-          }
-        }
-      }
-    },
     "获赞" : {
       "localizations" : {
         "en" : {
@@ -6620,6 +7168,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "履歴の送信間隔"
+          }
+        }
+      }
+    },
+    "设为头部结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Intro End"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭の終了位置に設定"
+          }
+        }
+      }
+    },
+    "设为尾部开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Outro Start"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "末尾の開始位置に設定"
           }
         }
       }
@@ -7104,6 +7684,38 @@
         }
       }
     },
+    "采样偏差 %@ 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample offset %@ s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプルのずれ %@ 秒"
+          }
+        }
+      }
+    },
+    "重新分析" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze Again"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再解析"
+          }
+        }
+      }
+    },
     "重置" : {
       "localizations" : {
         "en" : {
@@ -7297,6 +7909,22 @@
         }
       }
     },
+    "音频分析" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio Analysis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声解析"
+          }
+        }
+      }
+    },
     "音频平均码率" : {
       "localizations" : {
         "en" : {
@@ -7313,6 +7941,38 @@
         }
       }
     },
+    "音频样本暂未更新" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recent audio samples"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい音声サンプルがありません"
+          }
+        }
+      }
+    },
+    "音频缓冲中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buffering audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声をバッファリング中"
+          }
+        }
+      }
+    },
     "预热中" : {
       "localizations" : {
         "en" : {
@@ -7325,6 +7985,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "準備中"
+          }
+        }
+      }
+    },
+    "首尾未检测到稳定节拍。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No steady beat was detected in the intro or outro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭と末尾で安定した拍を検出できませんでした。"
           }
         }
       }
@@ -7428,6 +8105,22 @@
         }
       }
     },
+    "高频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高域"
+          }
+        }
+      }
+    },
     "默认打开杜比全景声" : {
       "localizations" : {
         "en" : {
@@ -7472,246 +8165,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "デフォルト画質"
-          }
-        }
-      }
-    },
-    "PCM %@ Hz · %lld 声道" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PCM %@ Hz · %lld ch"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PCM %@ Hz · %lld ch"
-          }
-        }
-      }
-    },
-    "低频" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Low"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "低域"
-          }
-        }
-      }
-    },
-    "中频" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mid"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "中域"
-          }
-        }
-      }
-    },
-    "高频" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "High"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "高域"
-          }
-        }
-      }
-    },
-    "分析预读 %@ 秒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Analysis lookahead %@ s"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "解析の先読み %@ 秒"
-          }
-        }
-      }
-    },
-    "已分析 %lld 个音频缓冲区" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Analyzed buffers: %lld"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "解析済みバッファ：%lld"
-          }
-        }
-      }
-    },
-    "当前播放不支持实时音频能量" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live audio energy is unavailable for this playback"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在の再生ではリアルタイム音声レベルを利用できません"
-          }
-        }
-      }
-    },
-    "等待音频样本" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for audio samples"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声サンプルを待機中"
-          }
-        }
-      }
-    },
-    "纯音频 HLS" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio-only HLS"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声のみのHLS"
-          }
-        }
-      }
-    },
-    "纯音频流未就绪" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio-only stream preparing"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声ストリームを準備中"
-          }
-        }
-      }
-    },
-    "背景调试" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Background Debug"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "背景のデバッグ"
-          }
-        }
-      }
-    },
-    "背景随音乐闪烁已关闭" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio-reactive background is off"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音に反応する背景はオフです"
-          }
-        }
-      }
-    },
-    "采样偏差 %@ 秒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sample offset %@ s"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サンプルのずれ %@ 秒"
-          }
-        }
-      }
-    },
-    "音频样本暂未更新" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No recent audio samples"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しい音声サンプルがありません"
-          }
-        }
-      }
-    },
-    "音频缓冲中" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buffering audio"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声をバッファリング中"
           }
         }
       }

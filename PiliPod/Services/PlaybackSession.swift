@@ -73,6 +73,19 @@ final class PlaybackSession: NSObject {
 
     private let httpHeaders: [String: String]
 
+    func audioCacheRequests(for stream: DashStream) -> [URLRequest] {
+        PlaybackCDNPlanner.deduplicated([stream.audioURL] + stream.audioURLCandidates).compactMap { url in
+            guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+                return nil
+            }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            for (name, value) in httpHeaders {
+                request.setValue(value, forHTTPHeaderField: name)
+            }
+            return request
+        }
+    }
+
     override init() {
         httpHeaders = [
             "Cookie": LoginSession.shared.cookieString,

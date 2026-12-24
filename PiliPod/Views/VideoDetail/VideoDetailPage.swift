@@ -153,6 +153,7 @@ struct VideoDetailPage: View {
     @State private var isDanmakuEnabled = DanmakuConfigStore.load().isEnabled
     @State private var isDanmakuSettingsPresented = false
     @State private var isListenVideoPresented = false
+    @State private var audioAnalysis: AudioAnalysisViewModel?
     @State private var isDanmakuListPresented = false
     @State private var selectedSubtitleID: String?
     @State private var danmakuListBlockLevel = DanmakuConfigStore.load().blockLevel
@@ -404,6 +405,7 @@ struct VideoDetailPage: View {
                                     isListenVideoPresented = true
                                 }
                             },
+                            onShowAudioAnalysis: openAudioAnalysis,
                             onShowSponsorSegments: {
                                 showsSponsorList.toggle()
                             },
@@ -652,6 +654,9 @@ struct VideoDetailPage: View {
                         }
                     }
                 }
+                .sheet(item: $audioAnalysis) { model in
+                    AudioAnalysisPage(model: model)
+                }
                 .sheet(isPresented: $isFavoriteSheetPresented) {
                     FavoriteFolderSheet(
                         folders: $favoriteFolders,
@@ -828,6 +833,7 @@ struct VideoDetailPage: View {
             syncSystemMediaControl(reason: isPresented ? "listen-video-opened" : "listen-video-closed")
         }
         .onChange(of: viewModel.cid) { _, _ in
+            audioAnalysis = nil
             // A new page can expose a different subtitle set; always begin
             // with subtitles disabled rather than carrying a stale selection.
             selectedSubtitleID = nil
@@ -1741,6 +1747,41 @@ struct VideoDetailPage: View {
     }
 
 #if canImport(UIKit)
+    private func openAudioAnalysis() {
+        guard let stream = viewModel.dashStream, let player = viewModel.player else { return }
+        let localAudioURL: URL?
+        if stream.audioURL.isFileURL {
+            localAudioURL = stream.audioURL
+        } else if viewModel.cid > 0,
+                  let cachedStream = OfflineCacheStorage.loadPlayableAsset(
+                    bvid: viewModel.bvid, cid: viewModel.cid
+                  )?.stream,
+                  cachedStream.audioCodec == stream.audioCodec,
+                  FileManager.default.isReadableFile(atPath: cachedStream.audioURL.path) {
+            localAudioURL = cachedStream.audioURL
+        } else {
+            localAudioURL = nil
+        }
+        let excluded = viewModel.progressSkipSegments.compactMap { segment -> Range<TimeInterval>? in
+            guard sponsorCategory(for: segment)?.rawValue == "music_offtopic", segment.segment.count >= 2 else {
+                return nil
+            }
+            let start = segment.segment[0]
+            let end = segment.segment[1]
+            guard start.isFinite, end.isFinite, start < end else { return nil }
+            return start..<end
+        }
+        player.pause()
+        player.stopPictureInPicture()
+        syncSystemMediaControl(reason: "audio-analysis-opened")
+        audioAnalysis = AudioAnalysisViewModel(
+            title: viewModel.title.isEmpty ? video.title : viewModel.title,
+            source: localAudioURL,
+            audioRequests: localAudioURL == nil ? player.audioCacheRequests(for: stream) : [],
+            excluded: excluded
+        )
+    }
+
     private func togglePlayback(player: PlaybackSession) {
         if player.isPlaying {
             pausePlayback(player: player)
@@ -1775,14 +1816,26 @@ struct VideoDetailPage: View {
     private func configureAudioSessionHandlers() {
         audioSessionManager.configureHandlers(
             onPlay: {
+                if let audioAnalysis {
+                    audioAnalysis.resume()
+                    return
+                }
                 guard let player = viewModel.player else { return }
                 resumePlayback(player: player)
             },
             onPause: {
+                if let audioAnalysis {
+                    audioAnalysis.pause()
+                    return
+                }
                 guard let player = viewModel.player else { return }
                 pausePlayback(player: player)
             },
             onSeek: { time in
+                if let audioAnalysis {
+                    audioAnalysis.seek(to: time)
+                    return
+                }
                 guard let player = viewModel.player else { return }
                 let target = clampSeekTime(time, duration: resolvedVideoDuration)
                 seekPlayback(to: target, player: player)
@@ -3501,6 +3554,7 @@ private struct MoreActionsMenuView: View, Equatable {
     let onReloadVideo: () -> Void
     let onStartPictureInPicture: () -> Void
     let onShowVideoStreamInfo: () -> Void
+    let onShowAudioAnalysis: () -> Void
 
     static func == (lhs: MoreActionsMenuView, rhs: MoreActionsMenuView) -> Bool {
         true
@@ -3531,6 +3585,13 @@ private struct MoreActionsMenuView: View, Equatable {
             } label: {
                 Image(systemName:"arrow.clockwise")
                 Text("重载视频")
+            }
+
+            Button {
+                onUserInteracted()
+                onShowAudioAnalysis()
+            } label: {
+                Label("音频分析", systemImage: "waveform")
             }
 
             Button {
@@ -3606,6 +3667,7 @@ struct PlayerControlsOverlay: View {
     let videoTitle: String
     let onShowDanmakuSettings: () -> Void
     let onShowListenVideo: () -> Void
+    let onShowAudioAnalysis: () -> Void
     let onShowSponsorSegments: () -> Void
     let onShowSponsorSubmit: () -> Void
     let isFullscreen: Bool
@@ -3775,7 +3837,8 @@ struct PlayerControlsOverlay: View {
                     onCacheVideo: onCacheVideo,
                     onReloadVideo: onReloadVideo,
                     onStartPictureInPicture: onStartPictureInPicture,
-                    onShowVideoStreamInfo: onShowVideoStreamInfo
+                    onShowVideoStreamInfo: onShowVideoStreamInfo,
+                    onShowAudioAnalysis: onShowAudioAnalysis
                 )
                 .equatable()
             }
@@ -4415,6 +4478,7 @@ struct VideoProgressTrack: View {
     var bufferedOpacity: Double = 0.5
     var style: VideoProgressBarStyle = .classic
     var knobOpacity: Double = 1
+    var minimumSegmentWidth: CGFloat? = nil
 
     var body: some View {
         let clampedPlayedProgress = min(max(playedProgress, 0), 1)
@@ -4435,7 +4499,7 @@ struct VideoProgressTrack: View {
                 if seg.end > clampedPlayedProgress{
                     let s = min(max(seg.start, 0), 1)
                     let e = min(max(seg.end, 0), 1)
-                    let segWidth = max(width * (e - s), height)
+                    let segWidth = max(width * (e - s), minimumSegmentWidth ?? height)
                     if e >= s {
                         Rectangle()
                             .fill(seg.color.opacity(seg.opacity))
@@ -4453,7 +4517,7 @@ struct VideoProgressTrack: View {
                 if seg.end <= clampedPlayedProgress{
                     let s = min(max(seg.start, 0), 1)
                     let e = min(max(seg.end, 0), 1)
-                    let segWidth = max(width * (e - s), height)
+                    let segWidth = max(width * (e - s), minimumSegmentWidth ?? height)
                     if e >= s {
                         Rectangle()
                             .fill(seg.color.opacity(seg.opacity))
