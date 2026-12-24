@@ -5,6 +5,9 @@ struct AudioBeatAnalysis: Sendable {
         let time: TimeInterval
         /// Zero marks an estimated downbeat. Nil indicates an uncertain meter.
         let indexInBar: Int?
+        var isModelDownbeat = false
+
+        var isDownbeat: Bool { isModelDownbeat || indexInBar == 0 }
     }
 
     struct Section: Sendable {
@@ -20,6 +23,18 @@ struct AudioBeatAnalysis: Sendable {
         var closingBar: TimeInterval? = nil
     }
 
+    struct Diagnostics: Sendable {
+        struct CASMFallbacks: Sendable {
+            var beatPassages = 0
+            var downbeatPassages = 0
+        }
+
+        let rawBPM: Double?
+        let insertedBeats: Int
+        let removedBeats: Int
+        var casmFallbacks: CASMFallbacks? = nil
+    }
+
     struct Bounds: Equatable, Sendable {
         var headEnd: TimeInterval?
         var tailStart: TimeInterval?
@@ -30,6 +45,7 @@ struct AudioBeatAnalysis: Sendable {
     let fullTrackSections: [Section]
     let head: Region
     let tail: Region
+    var diagnostics: Diagnostics? = nil
 
     func timingSection(at time: TimeInterval) -> Section? {
         section(at: time) ?? fullTrackSections.first { $0.range.contains(time) }

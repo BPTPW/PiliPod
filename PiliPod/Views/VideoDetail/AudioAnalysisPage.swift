@@ -20,6 +20,9 @@ struct AudioAnalysisPage: View {
                         if let progress = model.progress { analysisProgress(progress) }
                         if let message = model.messageKey { statusMessage(message) }
                         timelines
+                        if let diagnostics = model.result?.diagnostics {
+                            analysisDiagnostics(diagnostics)
+                        }
                     } else if model.isCachingAudio {
                         ProgressView("正在缓存播放音频")
                             .analysisCard()
@@ -209,12 +212,30 @@ struct AudioAnalysisPage: View {
         Text(L10n.key(key)).font(.footnote).foregroundStyle(.secondary)
     }
 
+    private func analysisDiagnostics(_ diagnostics: AudioBeatAnalysis.Diagnostics) -> some View {
+        DisclosureGroup("Beat This! small0 · 分析详情") {
+            VStack(spacing: 8) {
+                LabeledContent("模型原始 BPM") { bpmValue(diagnostics.rawBPM) }
+                LabeledContent("补齐节拍", value: diagnostics.insertedBeats.formatted())
+                LabeledContent("移除多余节拍", value: diagnostics.removedBeats.formatted())
+                if let fallbacks = diagnostics.casmFallbacks {
+                    LabeledContent("CASM 节拍回退段数", value: fallbacks.beatPassages.formatted())
+                    LabeledContent("CASM 小节首拍回退段数", value: fallbacks.downbeatPassages.formatted())
+                }
+            }
+            .font(.subheadline)
+            .monospacedDigit()
+            .padding(.top, 8)
+        }
+        .analysisCard()
+    }
+
     private func analysisProgress(_ progress: AudioBeatAnalyzer.Progress) -> some View {
         ProgressView(value: progress.fraction) {
             switch progress.stage {
             case .opening: Text("正在打开本地音频")
-            case .decoding: Text("正在解码并提取音频特征")
-            case .estimatingTempo: Text("正在估计全曲速度")
+            case .decoding: Text("正在解码音频")
+            case .inferringBeats: Text("正在本地识别节拍和小节首拍")
             case .findingBeats: Text("正在定位首尾节拍和小节")
             }
         }
@@ -235,7 +256,6 @@ private struct AudioAnalysisTimeline: View {
     var closingBar: TimeInterval? = nil
     let onSeek: (TimeInterval) -> Void
 
-    @State private var showsBars = false
     @State private var dragTime: TimeInterval?
 
     private let analysisColor = Color("BiliPink")
@@ -317,12 +337,6 @@ private struct AudioAnalysisTimeline: View {
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
 
-            if supportsMarkers {
-                Toggle(isOn: $showsBars) {
-                    Label("显示小节分割（估算）", systemImage: "lineweight")
-                        .foregroundStyle(barColor)
-                }
-            }
         }
     }
 
@@ -370,7 +384,7 @@ private struct AudioAnalysisTimeline: View {
         for section in sections {
             for beat in section.beats {
                 let x = min(max(size.width * fraction(beat.time), 1), size.width - 1)
-                if showsBars, beat.indexInBar == 0 {
+                if beat.isDownbeat {
                     bars.move(to: CGPoint(x: x, y: 1))
                     bars.addLine(to: CGPoint(x: x, y: size.height - 1))
                 }
@@ -378,7 +392,7 @@ private struct AudioAnalysisTimeline: View {
                 beats.addLine(to: CGPoint(x: x, y: size.height - 2))
             }
         }
-        if showsBars, let closingBar {
+        if let closingBar {
             let x = min(max(size.width * fraction(closingBar), 1), size.width - 1)
             bars.move(to: CGPoint(x: x, y: 1))
             bars.addLine(to: CGPoint(x: x, y: size.height - 1))

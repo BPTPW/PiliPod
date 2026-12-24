@@ -222,7 +222,8 @@ final class AudioAnalysisViewModel: Identifiable {
         model.result = .init(
             duration: 68, primaryBPM: 120, fullTrackSections: [head, tail],
             head: .init(range: head.range, sections: [head], closingBar: head.range.upperBound),
-            tail: .init(range: tail.range, sections: [tail], closingBar: tail.range.upperBound)
+            tail: .init(range: tail.range, sections: [tail], closingBar: tail.range.upperBound),
+            diagnostics: .init(rawBPM: 60, insertedBeats: 5, removedBeats: 2)
         )
         return model
     }
