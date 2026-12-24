@@ -195,7 +195,7 @@ class VideoDetailViewModel {
         }
         error = nil
         playerInfo = nil
-        initialSeekTime = requestedInitialSeekTime
+        initialSeekTime = nil
         relatedVideos = []
         relatedIsLoading = false
         relatedError = nil
@@ -293,7 +293,7 @@ class VideoDetailViewModel {
             let canUsePreferredAsset = startPosition == .resumeHistory || preferredCachedAsset?.item
                 .cid == playbackCid
             let matchingPreferredAsset = canUsePreferredAsset ? preferredCachedAsset : nil
-            var playerInitialSeekTime: Double?
+            var playerHistoryTime: Int?
             var playerHistoryCID: Int?
             if matchingPreferredAsset == nil {
                 await startup.mark("开始获取播放器信息")
@@ -303,20 +303,6 @@ class VideoDetailViewModel {
                         cid: startPosition == .resumeHistory ? detail.cid : playbackCid
                     )
                     let playerInfoData = playerInfoResponse.data
-                    let lastPlayCID = playerInfoData?.lastPlayCid
-                    let lastPlayTimeMilliseconds = playerInfoData?.lastPlayTime
-                    let resolvedInitialSeekTime: Double?
-                    if let lastPlayTimeMilliseconds, lastPlayTimeMilliseconds > 0 {
-                        let rawTime = Double(lastPlayTimeMilliseconds)
-                        // Bilibili returns seconds on some player endpoints and
-                        // milliseconds on others. Treat values beyond duration as ms.
-                        resolvedInitialSeekTime = rawTime <= Double(detail.duration + 1)
-                            ? rawTime
-                            : rawTime / 1000.0
-                    } else {
-                        resolvedInitialSeekTime = nil
-                    }
-
                     await MainActor.run {
                         self.playerInfo = playerInfoData
                     }
@@ -326,11 +312,11 @@ class VideoDetailViewModel {
                     // (including when opening an item from the history list),
                     // so a valid history cid must take precedence over it.
                     if startPosition == .resumeHistory {
-                        if let lastPlayCID, lastPlayCID > 0 {
+                        if let lastPlayCID = playerInfoData?.lastPlayCid, lastPlayCID > 0 {
                             playbackCid = lastPlayCID
                             playerHistoryCID = lastPlayCID
                         }
-                        playerInitialSeekTime = resolvedInitialSeekTime
+                        playerHistoryTime = playerInfoData?.lastPlayTime
                     }
                 } catch {
                     await startup.mark("播放器信息获取失败，继续播放")
@@ -341,14 +327,31 @@ class VideoDetailViewModel {
             try Task.checkCancellation()
             await startup.mark("播放进度解析完成")
             let resolvedPlaybackCID = playbackCid
-            // When the API supplies a page-specific history cid, its time must
-            // travel with that cid. Otherwise retain the progress supplied by
-            // the navigation item as a fallback.
             let resolvedInitialSeekTime: Double?
-            if playerHistoryCID != nil, playerInitialSeekTime != nil {
-                resolvedInitialSeekTime = playerInitialSeekTime
+            if startPosition == .resumeHistory {
+                let playbackPage = detail.pages.first { $0.cid == resolvedPlaybackCID }
+                let pageDuration = playbackPage?.duration ?? 0
+                let duration = Double(pageDuration > 0 ? pageDuration : detail.duration)
+                let playerInitialSeekTime = playerHistoryTime.flatMap { time -> Double? in
+                    guard time > 0 else { return nil }
+                    let rawTime = Double(time)
+                    // Bilibili returns both seconds and milliseconds. Treat
+                    // values beyond the page's duration as milliseconds.
+                    return rawTime <= duration + 1 ? rawTime : rawTime / 1000.0
+                }
+
+                // Keep page-specific API progress paired with its cid.
+                let historyTime = playerHistoryCID != nil
+                    ? playerInitialSeekTime ?? requestedInitialSeekTime
+                    : requestedInitialSeekTime ?? playerInitialSeekTime
+                if let historyTime, historyTime > 0,
+                   duration <= 0 || duration - historyTime >= 10 {
+                    resolvedInitialSeekTime = historyTime
+                } else {
+                    resolvedInitialSeekTime = nil
+                }
             } else {
-                resolvedInitialSeekTime = requestedInitialSeekTime ?? playerInitialSeekTime
+                resolvedInitialSeekTime = nil
             }
 
             await MainActor.run {
