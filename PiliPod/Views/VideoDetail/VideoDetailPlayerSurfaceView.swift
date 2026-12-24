@@ -69,8 +69,9 @@ struct VideoDetailPlayerSurfaceView: View {
 
     @Binding var danmakuConfig: DanmakuEngineConfig
     @Binding var isDanmakuEnabled: Bool
-    @Binding var isFullscreen: Bool
     @Binding var selectedSubtitleID: String?
+    let isFullscreen: Bool
+    let isPortraitFullscreen: Bool
 
     @State private var controlsVisible = true
     @State private var hideControlsTask: Task<Void, Never>?
@@ -141,14 +142,25 @@ struct VideoDetailPlayerSurfaceView: View {
     }
 
     var body: some View {
+        let controlsHeight = isPortraitFullscreen ? containerSize.height : playerHeight
         ZStack(alignment: .center) {
             playerLayer
+                // The portrait canvas is centered on the screen while controls
+                // are centered within the safe area.
+                .offset(y: isPortraitFullscreen ? (safeAreaInsets.bottom - safeAreaInsets.top) / 2 :
+                    0)
             controlsOverlay
-                .frame(width: containerSize.width, height: playerHeight, alignment: .center)
+                .frame(width: containerSize.width, height: controlsHeight, alignment: .center)
+                .overlay(alignment: .topTrailing) {
+                    if isPortraitFullscreen {
+                        fullscreenDanmakuPanelOverlay
+                            .padding(.top, 64)
+                    }
+                }
         }
         // Controls deliberately use the page's normal layout width. The video
         // canvas is wider in fullscreen so it can render into unsafe areas.
-        .frame(width: containerSize.width, height: playerHeight, alignment: .center)
+        .frame(width: containerSize.width, height: controlsHeight, alignment: .center)
     }
 
     private var playerLayer: some View {
@@ -179,7 +191,10 @@ struct VideoDetailPlayerSurfaceView: View {
                             image.resizable().scaledToFill()
                         }
                     }
-                    .frame(width: playerWidth, height: playerHeight)
+                    .frame(
+                        width: isPortraitFullscreen ? videoRenderSize.width : playerWidth,
+                        height: isPortraitFullscreen ? videoRenderSize.height : playerHeight
+                    )
                     .clipped()
                     .transition(.opacity)
                 }
@@ -193,8 +208,10 @@ struct VideoDetailPlayerSurfaceView: View {
             loadingOverlay
             fullscreenGradientOverlay
             collapsedProgressOverlay
-            fullscreenDanmakuPanelOverlay
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            if !isPortraitFullscreen {
+                fullscreenDanmakuPanelOverlay
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            }
             topStatusOverlay
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             videoShotPreviewOverlay
@@ -204,7 +221,7 @@ struct VideoDetailPlayerSurfaceView: View {
             volumeHudOverlay
         }
         .frame(width: playerWidth, height: playerHeight, alignment: .center)
-        .ignoresSafeArea(isFullscreen ? .all : [])
+        .ignoresSafeArea(isFullscreen && !isPortraitFullscreen ? .all : [])
         .onAppear {
             playerUISnapshot = player.uiSnapshot
             subtitleSettings = SubtitleSettingsStore.load()
@@ -234,6 +251,9 @@ struct VideoDetailPlayerSurfaceView: View {
         }
         .onChange(of: isFullscreen) { _, fullscreen in
             player.setAmbientModeVisible(fullscreen)
+            if !fullscreen {
+                isFullscreenDanmakuPanelVisible = false
+            }
         }
         .onReceive(NotificationCenter.default
             .publisher(for: .subtitleSettingsDidChange))
@@ -399,7 +419,8 @@ struct VideoDetailPlayerSurfaceView: View {
             onShowSponsorSegments: onShowSponsorSegments,
             onShowSponsorSubmit: onShowSponsorSubmit,
             isFullscreen: isFullscreen,
-            isFullscreenDanmakuPanelVisible: isFullscreenDanmakuPanelVisible,
+            isPortraitFullscreen: isPortraitFullscreen,
+            isPortraitVideo: stream.isPortrait,
             qualityOptions: qualityOptions,
             selectedQualityCode: selectedQualityCode,
             selectedPlaybackRate: selectedPlaybackRate,
@@ -975,31 +996,70 @@ struct VideoDetailPlayerSurfaceView: View {
 }
 
 #if DEBUG
-#Preview {
-    @Previewable @State var config = DanmakuEngineConfig()
-    @Previewable @State var enabled = true
-    @Previewable @State var fullscreen = false
-    GeometryReader { proxy in
-        VideoDetailPlayerSurfaceView(
-            stream: PreviewSamples.stream, player: PlaybackSession(), startupCover: PreviewSamples.cover,
-            playerViewID: "preview", containerSize: proxy.size, inlineHeight: proxy.size.width * 9 / 16,
-            safeAreaInsets: proxy.safeAreaInsets, nonFullscreenBackSwipeReservedWidth: 20,
-            maxHorizontalSeekOffset: 90, verticalBrightnessDragSensitivity: 1.25,
-            progressSegments: PreviewSamples.segments, progressBarStyle: .system,
-            danmakuElements: PreviewSamples.danmaku, danmakuOverlayConfig: config,
-            qualityOptions: [.init(id: 80, code: 80, label: "1080P")], selectedQualityCode: 80,
-            selectedPlaybackRate: 1, supportsDolby: true, isDolbyEnabled: false, onToggleDolby: {},
-            subtitleOptions: [], videoTitle: PreviewSamples.titles[0],
-            showsSponsorButton: true, showsSponsorInfoButton: true, videoShotMetadata: nil,
-            manualSkipTitle: nil, previewDraftInfo: nil, currentVideoDurationFallback: 620,
-            onBack: {}, onShowDanmakuSettingsSheet: {}, onShowListenVideo: {},
-            onShowSponsorSegments: {}, onShowSponsorSubmit: {}, onCacheVideo: {}, onReloadVideo: {},
-            onStartPictureInPicture: {}, onSelectQuality: { _ in }, onSelectPlaybackRate: { _ in },
-            onManualSkip: {}, onPlaybackStateSync: { _ in }, onPlaybackTick: { _ in },
-            onPreloadDanmakuBoundary: { _ in }, onPreviewDraftFinished: {}, onPlaybackEnded: {},
-            onToggleFullscreen: { fullscreen.toggle() }, danmakuConfig: $config,
-            isDanmakuEnabled: $enabled, isFullscreen: $fullscreen, selectedSubtitleID: .constant(nil)
+    #Preview {
+        @Previewable @State var fullscreen = false
+        VideoDetailPlayerSurfacePreview(stream: PreviewSamples.stream, isFullscreen: $fullscreen)
+    }
+
+    #Preview("竖屏全屏") {
+        @Previewable @State var fullscreen = true
+        VideoDetailPlayerSurfacePreview(
+            stream: VideoDetailPlayerSurfacePreview.portraitStream,
+            isFullscreen: $fullscreen
         )
     }
-}
+
+    private struct VideoDetailPlayerSurfacePreview: View {
+        static let portraitStream = DashStream(
+            videoURL: PreviewSamples.stream.videoURL, audioURL: PreviewSamples.stream.audioURL,
+            videoURLCandidates: [], audioURLCandidates: [], originalVideoURLs: [],
+            originalAudioURLs: [], qualityCode: 80, videoCodec: "avc1", audioCodec: "mp4a",
+            width: 1080, height: 1920, fps: 30, videoBitrate: 4_000_000, audioBitrate: 192_000,
+            videoSegmentBase: nil, audioSegmentBase: nil
+        )
+
+        let stream: DashStream
+        @Binding var isFullscreen: Bool
+        @State private var config = DanmakuEngineConfig()
+        @State private var enabled = true
+        @State private var player = PlaybackSession()
+
+        var body: some View {
+            GeometryReader { proxy in
+                VideoDetailPlayerSurfaceView(
+                    stream: stream, player: player, startupCover: PreviewSamples.cover,
+                    playerViewID: "preview", containerSize: proxy.size,
+                    inlineHeight: min(
+                        proxy.size.width / stream.aspectRatio,
+                        proxy.size.width * 4 / 3
+                    ),
+                    safeAreaInsets: proxy.safeAreaInsets, nonFullscreenBackSwipeReservedWidth: 20,
+                    maxHorizontalSeekOffset: 90, verticalBrightnessDragSensitivity: 1.25,
+                    progressSegments: PreviewSamples.segments, progressBarStyle: .system,
+                    danmakuElements: PreviewSamples.danmaku, danmakuOverlayConfig: config,
+                    qualityOptions: [.init(id: 80, code: 80, label: "1080P")],
+                    selectedQualityCode: 80,
+                    selectedPlaybackRate: 1, supportsDolby: true, isDolbyEnabled: false,
+                    onToggleDolby: {},
+                    subtitleOptions: [], videoTitle: PreviewSamples.titles[0],
+                    showsSponsorButton: true, showsSponsorInfoButton: true, videoShotMetadata: nil,
+                    manualSkipTitle: nil, previewDraftInfo: nil, currentVideoDurationFallback: 620,
+                    onBack: { isFullscreen = false }, onShowDanmakuSettingsSheet: {},
+                    onShowListenVideo: {},
+                    onShowSponsorSegments: {}, onShowSponsorSubmit: {}, onCacheVideo: {},
+                    onReloadVideo: {},
+                    onStartPictureInPicture: {}, onSelectQuality: { _ in },
+                    onSelectPlaybackRate: { _ in },
+                    onManualSkip: {}, onPlaybackStateSync: { _ in }, onPlaybackTick: { _ in },
+                    onPreloadDanmakuBoundary: { _ in }, onPreviewDraftFinished: {},
+                    onPlaybackEnded: {},
+                    onToggleFullscreen: { isFullscreen.toggle() }, danmakuConfig: $config,
+                    isDanmakuEnabled: $enabled, selectedSubtitleID: .constant(nil),
+                    isFullscreen: isFullscreen,
+                    isPortraitFullscreen: isFullscreen && stream.isPortrait
+                )
+            }
+            .statusBarHidden(isFullscreen)
+        }
+    }
 #endif

@@ -77,11 +77,7 @@ private struct TripleChargeButtonEffect: ViewModifier {
 
 #if canImport(UIKit)
 private struct VideoFullscreenOrientationScope: View {
-    let orientation: UIInterfaceOrientation
-
-    private var orientationMask: UIInterfaceOrientationMask {
-        orientation == .landscapeLeft ? .landscapeLeft : .landscapeRight
-    }
+    let orientationMask: UIInterfaceOrientationMask
 
     var body: some View {
         Color.clear
@@ -89,7 +85,7 @@ private struct VideoFullscreenOrientationScope: View {
             .onAppear {
                 PiliPodAppDelegate.updateOrientation(to: orientationMask)
             }
-            .onChange(of: orientation) { _, _ in
+            .onChange(of: orientationMask) { _, _ in
                 PiliPodAppDelegate.updateOrientation(to: orientationMask)
             }
             .onDisappear {
@@ -137,10 +133,11 @@ struct VideoDetailPage: View {
         var displayTitle: String { category.title }
     }
 
-    private enum FullscreenTrigger {
-        case none
-        case manual
-        case rotation
+    private enum FullscreenMode {
+        case inline
+        case portrait
+        case manualLandscape
+        case rotatedLandscape
     }
 
     @State var viewModel: VideoDetailViewModel
@@ -160,8 +157,7 @@ struct VideoDetailPage: View {
     @State private var selectedSubtitleID: String?
     @State private var danmakuListBlockLevel = DanmakuConfigStore.load().blockLevel
     @Namespace private var danmakuActionGlass
-    @State private var isFullscreen = false
-    @State private var fullscreenTrigger: FullscreenTrigger = .none
+    @State private var fullscreenMode: FullscreenMode = .inline
     @State private var selectedTab: VideoDetailTab = .intro
     @State private var playerCollapseFraction: CGFloat = 0
     @State private var isDraggingIntroStrip = false
@@ -322,6 +318,8 @@ struct VideoDetailPage: View {
         return viewModel.videoPages.first
     }
 
+    private var isFullscreen: Bool { fullscreenMode != .inline }
+
     private func expandedPlayerHeight(for size: CGSize) -> CGFloat {
         let aspectRatio = viewModel.player == nil ? nil : viewModel.dashStream?.aspectRatio
         guard let aspectRatio, aspectRatio.isFinite, aspectRatio > 0 else { return size.width * 9 / 16 }
@@ -474,8 +472,9 @@ struct VideoDetailPage: View {
                             },
                             danmakuConfig: $danmakuConfig,
                             isDanmakuEnabled: $isDanmakuEnabled,
-                            isFullscreen: $isFullscreen,
-                            selectedSubtitleID: $selectedSubtitleID
+                            selectedSubtitleID: $selectedSubtitleID,
+                            isFullscreen: isFullscreen,
+                            isPortraitFullscreen: fullscreenMode == .portrait
                         )
                     } else {
                         // 加载状态：先展示封面，保证卡片→详情的 Hero 动画有目标视图
@@ -770,7 +769,7 @@ struct VideoDetailPage: View {
         .background {
             if isFullscreen {
                 VideoFullscreenOrientationScope(
-                    orientation: preferredFullscreenOrientation
+                    orientationMask: fullscreenOrientationMask
                 )
             }
         }
@@ -1969,12 +1968,15 @@ struct VideoDetailPage: View {
         }
     }
 
+    private var fullscreenOrientationMask: UIInterfaceOrientationMask {
+        if fullscreenMode == .portrait { return .portrait }
+        return preferredFullscreenOrientation == .landscapeLeft ? .landscapeLeft : .landscapeRight
+    }
+
     private func restoreFullscreenOrientationBeforeActivation() {
         guard isFullscreen else { return }
-        let orientationMask: UIInterfaceOrientationMask =
-            preferredFullscreenOrientation == .landscapeLeft ? .landscapeLeft : .landscapeRight
         PiliPodAppDelegate.updateOrientation(
-            to: orientationMask,
+            to: fullscreenOrientationMask,
             in: PiliPodAppDelegate.activeWindowScene
         )
     }
@@ -1982,36 +1984,37 @@ struct VideoDetailPage: View {
 #endif
 
     private func toggleFullscreenManually() {
-        let willEnterFullscreen = !isFullscreen
+        let nextMode: FullscreenMode
+        if isFullscreen {
+            nextMode = .inline
+        } else if viewModel.dashStream?.isPortrait == true {
+            nextMode = .portrait
+        } else {
+            nextMode = .manualLandscape
 #if canImport(UIKit)
-        if willEnterFullscreen {
             updatePreferredFullscreenOrientation(from: UIDevice.current.orientation)
             updatePreferredFullscreenOrientation(from: currentInterfaceOrientation())
-        }
 #endif
+        }
         withAnimation(.easeInOut(duration: 0.2)) {
-            isFullscreen = willEnterFullscreen
-            fullscreenTrigger = willEnterFullscreen ? .manual : .none
+            fullscreenMode = nextMode
         }
     }
 
 #if canImport(UIKit)
     private func handleDeviceOrientationChange() {
+        guard fullscreenMode != .portrait else { return }
         let deviceOrientation = UIDevice.current.orientation
         if deviceOrientation.isLandscape {
             updatePreferredFullscreenOrientation(from: deviceOrientation)
-            if !isFullscreen {
+            if !isFullscreen, viewModel.dashStream?.isPortrait == false {
                 withAnimation(.easeInOut(duration: 0.2)) {
-                    isFullscreen = true
-                    fullscreenTrigger = .rotation
+                    fullscreenMode = .rotatedLandscape
                 }
             }
-        } else if deviceOrientation.isPortrait {
-            if isFullscreen, fullscreenTrigger == .rotation {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    isFullscreen = false
-                    fullscreenTrigger = .none
-                }
+        } else if deviceOrientation.isPortrait, fullscreenMode == .rotatedLandscape {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                fullscreenMode = .inline
             }
         }
     }
@@ -2019,10 +2022,7 @@ struct VideoDetailPage: View {
 
     private func handleBackAction() {
         if isFullscreen {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                isFullscreen = false
-                fullscreenTrigger = .none
-            }
+            toggleFullscreenManually()
         } else {
             requestPageDismissal()
         }
@@ -3609,7 +3609,8 @@ struct PlayerControlsOverlay: View {
     let onShowSponsorSegments: () -> Void
     let onShowSponsorSubmit: () -> Void
     let isFullscreen: Bool
-    let isFullscreenDanmakuPanelVisible: Bool
+    let isPortraitFullscreen: Bool
+    let isPortraitVideo: Bool
     let qualityOptions: [VideoQualityOption]
     let selectedQualityCode: Int?
     let selectedPlaybackRate: Double
@@ -3675,13 +3676,13 @@ struct PlayerControlsOverlay: View {
                 )
 
                 // 视频标题
-                if(isFullscreen){
+                if isFullscreen {
                     Text(videoTitle)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(width: 350, height: 32, alignment: .leading)
+                        .frame(width: isPortraitFullscreen ? nil : 350, height: 32, alignment: .leading)
                 }
 
                 Spacer()
@@ -3765,6 +3766,9 @@ struct PlayerControlsOverlay: View {
                     )
                 }
 
+                if isPortraitFullscreen {
+                    fullscreenDanmakuButtons
+                }
 
                 MoreActionsMenuView(
                     onUserInteracted: onUserInteracted,
@@ -3776,7 +3780,7 @@ struct PlayerControlsOverlay: View {
                 .equatable()
             }
             .padding(12)
-            if isFullscreen {
+            if isFullscreen && !isPortraitFullscreen {
                 LandscapeSystemStatusView()
                     .frame(maxWidth: .infinity)
                     .padding(2)
@@ -3837,7 +3841,7 @@ struct PlayerControlsOverlay: View {
                 onUserInteracted()
                 onFullscreen()
             }) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Image(systemName: isPortraitVideo ? "arrow.up.and.down" : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 32, height: 32)
@@ -3890,15 +3894,8 @@ struct PlayerControlsOverlay: View {
                         onUserInteracted()
                         onTogglePlayPause()
                     }
-                    // 横屏下的弹幕设置按钮
-                    actionCircleButton(imageName: "DanmakuSetting") {
-                        onUserInteracted()
-                        onShowDanmakuSettings()
-                    }
-                    // 横屏下的弹幕开关按钮
-                    actionCircleButton(imageName: danmakuEnabled ? "DanmakuOn" : "DanmakuOff") {
-                        onUserInteracted()
-                        danmakuEnabled.toggle()
+                    if !isPortraitFullscreen {
+                        fullscreenDanmakuButtons
                     }
                 }
                 Spacer()
@@ -3939,6 +3936,22 @@ struct PlayerControlsOverlay: View {
             .padding(.horizontal, 12)
         }
         .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var fullscreenDanmakuButtons: some View {
+        actionCircleButton(imageName: "DanmakuSetting") {
+            onUserInteracted()
+            onShowDanmakuSettings()
+        }
+        .accessibilityLabel("弹幕设置")
+
+        actionCircleButton(imageName: danmakuEnabled ? "DanmakuOn" : "DanmakuOff") {
+            onUserInteracted()
+            danmakuEnabled.toggle()
+        }
+        .accessibilityLabel("显示弹幕")
+        .accessibilityAddTraits(danmakuEnabled ? .isSelected : [])
     }
 
     private func actionCircleButton(

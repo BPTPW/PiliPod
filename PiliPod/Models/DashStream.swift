@@ -148,6 +148,10 @@ struct DashStream {
         CGFloat(width) / CGFloat(height)
     }
 
+    var isPortrait: Bool {
+        width > 0 && width < height
+    }
+
     var formattedFrameRate: String {
         let rounded = fps.rounded()
         if abs(fps - rounded) < 0.01 {
