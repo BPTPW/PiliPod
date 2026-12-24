@@ -7492,6 +7492,54 @@
         }
       }
     },
+    "低频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低域"
+          }
+        }
+      }
+    },
+    "中频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mid"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中域"
+          }
+        }
+      }
+    },
+    "高频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高域"
+          }
+        }
+      }
+    },
     "分析预读 %@ 秒" : {
       "localizations" : {
         "en" : {
@@ -7504,22 +7552,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "解析の先読み %@ 秒"
-          }
-        }
-      }
-    },
-    "实时能量" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live Energy"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リアルタイム音声レベル"
           }
         }
       }

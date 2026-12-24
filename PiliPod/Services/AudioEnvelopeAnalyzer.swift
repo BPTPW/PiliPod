@@ -1,5 +1,11 @@
 import AVFoundation
 
+struct ListenVideoBandLevels: Equatable, Sendable {
+    var low: Float = 0
+    var mid: Float = 0
+    var high: Float = 0
+}
+
 struct ListenVideoAudioDiagnostics: Equatable, Sendable {
     var sampleOffset: TimeInterval?
     var secondsAhead: TimeInterval = 0
@@ -11,19 +17,18 @@ struct ListenVideoAudioDiagnostics: Equatable, Sendable {
 /// Reads a short window ahead of the HLS playhead and keeps only timestamped energy values.
 actor AudioEnvelopeAnalyzer {
     struct Sample: Sendable {
-        let energy: Float
+        let levels: ListenVideoBandLevels
         let diagnostics: ListenVideoAudioDiagnostics
     }
 
     private struct Frame {
         let start: TimeInterval
         let end: TimeInterval
-        let energy: Float
+        let levels: ListenVideoBandLevels
     }
 
     private var frames: [Frame] = []
-    private var bass: Float = 0
-    private var bassBaseline: Float = 0
+    private var bandAnalyzer: BandAnalyzer?
     private var diagnostics = ListenVideoAudioDiagnostics()
 
     @available(iOS 27.0, *)
@@ -36,8 +41,7 @@ actor AudioEnvelopeAnalyzer {
             else { break }
             if result.sequenceWasRestarted {
                 frames.removeAll(keepingCapacity: true)
-                bass = 0
-                bassBaseline = 0
+                bandAnalyzer = nil
                 diagnostics = ListenVideoAudioDiagnostics()
             }
 
@@ -65,7 +69,11 @@ actor AudioEnvelopeAnalyzer {
         let gain = Float(1 - min(max((gap - hold) / fade, 0), 1))
         diagnostics.sampleOffset = current.flatMap { gap < hold + fade ? min($0.end - time, 0) : nil }
         diagnostics.secondsAhead = max((frames.last?.end ?? time) - time, 0)
-        return Sample(energy: (current?.energy ?? 0) * gain, diagnostics: diagnostics)
+        let levels = current?.levels ?? ListenVideoBandLevels()
+        return Sample(
+            levels: ListenVideoBandLevels(low: levels.low * gain, mid: levels.mid * gain, high: levels.high * gain),
+            diagnostics: diagnostics
+        )
     }
 
     private func measure(
@@ -139,32 +147,104 @@ actor AudioEnvelopeAnalyzer {
     ) -> [Frame] {
         let windowLength = max(Int(sampleRate * 0.025), 1)
         let secondsPerFrame = mediaDuration / Double(frameCount)
-        let bassCoefficient = Float(1 - exp(-2 * .pi * 150 / sampleRate))
+        var analyzer = bandAnalyzer.flatMap { $0.sampleRate == sampleRate ? $0 : nil } ??
+            BandAnalyzer(sampleRate: sampleRate)
         var windows: [Frame] = []
         for first in stride(from: 0, to: frameCount, by: windowLength) {
             let end = min(first + windowLength, frameCount)
-            var power: Float = 0
-            var bassPower: Float = 0
-            for index in first ..< end {
-                let value = sample(index)
-                bass += (value - bass) * bassCoefficient
-                power += value * value
-                bassPower += bass * bass
-            }
-
-            let count = Float(end - first)
-            let rms = sqrt(power / count)
-            let bassRMS = sqrt(bassPower / count)
-            let transient = min(max((bassRMS - bassBaseline) * 5, 0), 1)
-            let windowDuration = Double(count) / sampleRate
-            bassBaseline += (bassRMS - bassBaseline) * Float(1 - exp(-windowDuration / 0.25))
-            let level = min(max((20 * log10(max(rms, 0.0001)) + 45) / 35, 0), 1)
             windows.append(Frame(
                 start: start + Double(first) * secondsPerFrame,
                 end: start + Double(end) * secondsPerFrame,
-                energy: min(level * 0.38 + transient * 0.85, 1)
+                levels: analyzer.measure(first ..< end, sample: sample)
             ))
         }
+        bandAnalyzer = analyzer
         return windows
+    }
+
+    private struct BandAnalyzer {
+        let sampleRate: Double
+        private var bass: Crossover
+        private var treble: Crossover
+        private var baseline = SIMD3<Float>.zero
+
+        init(sampleRate: Double) {
+            self.sampleRate = sampleRate
+            bass = Crossover(frequency: 250, sampleRate: sampleRate)
+            treble = Crossover(frequency: 2_500, sampleRate: sampleRate)
+        }
+
+        mutating func measure(_ range: Range<Int>, sample: (Int) -> Float) -> ListenVideoBandLevels {
+            var power = SIMD3<Float>.zero
+            for index in range {
+                let (low, upper) = bass.split(sample(index))
+                let (mid, high) = treble.split(upper)
+                let bands = SIMD3(low, mid, high)
+                power += bands * bands
+            }
+
+            let count = Float(range.count)
+            let rms = SIMD3(sqrt(power.x / count), sqrt(power.y / count), sqrt(power.z / count))
+            let levels = ListenVideoBandLevels(
+                low: response(rms.x, baseline.x, floor: -48),
+                mid: response(rms.y, baseline.y, floor: -53),
+                high: response(rms.z, baseline.z, floor: -59)
+            )
+            let duration = Double(range.count) / sampleRate
+            baseline += (rms - baseline) * Float(1 - exp(-duration / 0.25))
+            return levels
+        }
+
+        private func response(_ rms: Float, _ average: Float, floor: Float) -> Float {
+            let decibels = 20 * log10(max(rms, 0.0001))
+            let level = min(max((decibels - floor) / 38, 0), 1)
+            let transient = min(max(log10((rms + 0.003) / (average + 0.003)) * 1.8, 0), 1)
+            return min(level * 0.50 + transient * sqrt(level) * 0.62, 1)
+        }
+    }
+
+    /// Two second-order Butterworth filters share a cutoff but keep separate state.
+    private struct Crossover {
+        private var lowPass: Filter
+        private var highPass: Filter
+
+        init(frequency: Double, sampleRate: Double) {
+            let angle = 2 * Double.pi * min(frequency / sampleRate, 0.45)
+            let cosine = cos(angle)
+            let alpha = sin(angle) / sqrt(2)
+            let divisor = 1 + alpha
+            let feedback = (Float(-2 * cosine / divisor), Float((1 - alpha) / divisor))
+            let low = Float((1 - cosine) / (2 * divisor))
+            let high = Float((1 + cosine) / (2 * divisor))
+            lowPass = Filter(b0: low, b1: 2 * low, a1: feedback.0, a2: feedback.1)
+            highPass = Filter(b0: high, b1: -2 * high, a1: feedback.0, a2: feedback.1)
+        }
+
+        mutating func split(_ value: Float) -> (low: Float, high: Float) {
+            (lowPass.process(value), highPass.process(value))
+        }
+
+        private struct Filter {
+            let b0: Float
+            let b1: Float
+            let a1: Float
+            let a2: Float
+            private var z1: Float = 0
+            private var z2: Float = 0
+
+            init(b0: Float, b1: Float, a1: Float, a2: Float) {
+                self.b0 = b0
+                self.b1 = b1
+                self.a1 = a1
+                self.a2 = a2
+            }
+
+            mutating func process(_ input: Float) -> Float {
+                let output = input * b0 + z1
+                z1 = input * b1 + z2 - a1 * output
+                z2 = input * b0 - a2 * output
+                return output
+            }
+        }
     }
 }

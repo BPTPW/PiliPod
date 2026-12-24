@@ -66,7 +66,7 @@ final class PlaybackSession: NSObject {
     private(set) var ambientPalette = AmbientPalette.fallback
     private(set) var isAmbientModeEnabled: Bool
     private(set) var ambientGradientDuration: TimeInterval
-    private(set) var listenVideoAudioEnergy: Float = 0
+    private(set) var listenVideoBandLevels = ListenVideoBandLevels()
     private(set) var listenVideoAudioEnergyEnabled: Bool
     private(set) var listenVideoAudioDebugEnabled: Bool
     private(set) var listenVideoAudioDiagnostics = ListenVideoAudioDiagnostics()
@@ -107,7 +107,7 @@ final class PlaybackSession: NSObject {
             }
         }
         avPlayerSession
-            .onListenVideoAudioEnergy = { [weak self] in self?.listenVideoAudioEnergy = $0 }
+            .onListenVideoBandLevels = { [weak self] in self?.listenVideoBandLevels = $0 }
         avPlayerSession.onListenVideoAudioDiagnostics = { [weak self] diagnostics in
             guard let self, self.listenVideoAudioDiagnostics != diagnostics else { return }
             self.listenVideoAudioDiagnostics = diagnostics

@@ -144,7 +144,7 @@ struct ListenVideoPlayerSheet: View {
             .overlay(alignment: .topLeading) {
                 if player.listenVideoAudioDebugEnabled {
                     ListenVideoAudioDebugOverlay(
-                        energy: player.listenVideoAudioEnergy,
+                        levels: player.listenVideoBandLevels,
                         snapshot: snapshot,
                         audio: player.listenVideoAudioDiagnostics,
                         supportsRealtimeEnergy: supportsRealtimeEnergy,
@@ -183,7 +183,7 @@ struct ListenVideoPlayerSheet: View {
     private var background: some View {
         ListenVideoDynamicBackground(
             palette: artworkPalette,
-            audioEnergy: player.listenVideoAudioEnergy,
+            levels: player.listenVideoBandLevels,
             isPlaying: snapshot.isPlaying && !snapshot.isBuffering
         )
     }
@@ -234,7 +234,7 @@ struct ListenVideoPlayerSheet: View {
 }
 
 private struct ListenVideoAudioDebugOverlay: View {
-    let energy: Float
+    let levels: ListenVideoBandLevels
     let snapshot: PlayerUIPlaybackSnapshot
     let audio: ListenVideoAudioDiagnostics
 
@@ -253,10 +253,9 @@ private struct ListenVideoAudioDebugOverlay: View {
                 } else if !energyEnabled {
                     Text("背景随音乐闪烁已关闭")
                 } else {
-                    HStack(spacing: 4) {
-                        Text("实时能量")
-                        Text(energy, format: .percent.precision(.fractionLength(0)))
-                    }
+                    bandMeter("高频", level: levels.high, tint: .white)
+                    bandMeter("中频", level: levels.mid, tint: .cyan)
+                    bandMeter("低频", level: levels.low, tint: .purple)
                     if let sampleRate = audio.sampleRate, let channelCount = audio.channelCount {
                         Text("PCM \(sampleRate.formatted(.number.grouping(.never))) Hz · \(channelCount) 声道")
                         Text("已分析 \(audio.bufferCount) 个音频缓冲区")
@@ -286,6 +285,17 @@ private struct ListenVideoAudioDebugOverlay: View {
         .padding(.vertical, 8)
         .frame(width: 250)
         .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func bandMeter(_ title: LocalizedStringKey, level: Float, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .frame(minWidth: 34, alignment: .leading)
+            ProgressView(value: Double(level))
+                .progressViewStyle(.linear)
+                .tint(tint)
+                .accessibilityLabel(Text(title))
+        }
     }
 }
 
@@ -338,12 +348,14 @@ private struct ListenVideoDrawerSurface<Background: View>: View {
 
 private struct ListenVideoDynamicBackground: View {
     let palette: AmbientPalette
-    let audioEnergy: Float
+    let levels: ListenVideoBandLevels
     let isPlaying: Bool
 
     @State private var phaseOrigin = Date()
     @State private var phaseAtOrigin = 0.0
-    @State private var pulse = PulseTransition()
+    @State private var lowPulse = PulseTransition()
+    @State private var midPulse = PulseTransition()
+    @State private var highPulse = PulseTransition()
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -351,8 +363,8 @@ private struct ListenVideoDynamicBackground: View {
 
     private var effectiveSpeed: Double { isAnimating ? 1 : 0 }
 
-    private var pulseTarget: Double {
-        isAnimating ? min(pow(max(Double(audioEnergy), 0), 0.75) * 1.5, 1) : 0
+    private var activeLevels: ListenVideoBandLevels {
+        isAnimating ? levels : ListenVideoBandLevels()
     }
 
     var body: some View {
@@ -364,7 +376,9 @@ private struct ListenVideoDynamicBackground: View {
             let amount: Float = reduceMotion ? 0 : 1
             let horizontalMotion = sin(phase * 0.72) * 0.16 * amount
             let verticalMotion = cos(phase * 0.56) * 0.14 * amount
-            let highlight = isAnimating ? pulse.value(at: context.date) : 0
+            let low = isAnimating ? lowPulse.value(at: context.date) : 0
+            let mid = isAnimating ? midPulse.value(at: context.date) * 0.8 : 0
+            let high = isAnimating ? highPulse.value(at: context.date) : 0
             let glowCenter = UnitPoint(
                 x: 0.68 + CGFloat(sin(phase * 0.52) * 0.20 * amount),
                 y: 0.26 + CGFloat(cos(phase * 0.37) * 0.17 * amount)
@@ -406,15 +420,34 @@ private struct ListenVideoDynamicBackground: View {
             }
             .overlay {
                 RadialGradient(
-                    colors: [
-                        colors.flash.opacity(highlight * 0.60),
-                        colors.glow.opacity(highlight * 0.18),
-                        .clear,
-                    ],
-                    center: glowCenter,
+                    colors: [colors.lowGlow.opacity(low * 0.58), .clear],
+                    center: UnitPoint(
+                        x: 0.31 - CGFloat(horizontalMotion) * 0.7,
+                        y: 0.64 + CGFloat(verticalMotion) * 0.7
+                    ),
                     startRadius: 0,
-                    endRadius: 270 + CGFloat(highlight) * 110
+                    endRadius: 280
                 )
+                .blendMode(.screen)
+            }
+            .overlay {
+                ZStack {
+                    RadialGradient(
+                        colors: [colors.mid.opacity(mid * 0.46), colors.mid.opacity(mid * 0.13), .clear],
+                        center: glowCenter,
+                        startRadius: 0,
+                        endRadius: 250 + CGFloat(mid) * 94
+                    )
+                    RadialGradient(
+                        colors: [colors.flash.opacity(high * 0.51), colors.flash.opacity(high * 0.14), .clear],
+                        center: UnitPoint(
+                            x: 0.28 + CGFloat(horizontalMotion) * 0.8,
+                            y: 0.31 - CGFloat(verticalMotion) * 0.8
+                        ),
+                        startRadius: 0,
+                        endRadius: 165 + CGFloat(high) * 53
+                    )
+                }
             }
             .overlay(Color.black.opacity(0.28))
             .clipped()
@@ -425,23 +458,35 @@ private struct ListenVideoDynamicBackground: View {
             phaseAtOrigin += max(now.timeIntervalSince(phaseOrigin), 0) * previousSpeed
             phaseOrigin = now
         }
-        .onChange(of: pulseTarget, initial: true) { _, target in
+        .onChange(of: activeLevels, initial: true) { _, levels in
             let now = Date()
-            let current = pulse.value(at: now)
-            pulse = PulseTransition(
-                start: now,
-                from: isAnimating ? current : 0,
-                target: target,
-                duration: target > current ? 0.04 : 0.24
-            )
+            lowPulse.update(levels.low, at: now)
+            midPulse.update(levels.mid, at: now)
+            highPulse.update(levels.high, at: now)
+        }
+        .onChange(of: isAnimating) { _, animating in
+            if !animating {
+                lowPulse = PulseTransition()
+                midPulse = PulseTransition()
+                highPulse = PulseTransition()
+            }
         }
     }
 
     private struct PulseTransition {
-        var start = Date()
-        var from = 0.0
-        var target = 0.0
-        var duration = 0.24
+        private var start = Date()
+        private var from = 0.0
+        private var target = 0.0
+        private var duration = 0.24
+
+        mutating func update(_ level: Float, at date: Date) {
+            let next = min(pow(max(Double(level), 0), 0.75), 1)
+            guard next != target else { return }
+            from = value(at: date)
+            start = date
+            target = next
+            duration = next > from ? 0.04 : 0.24
+        }
 
         func value(at date: Date) -> Double {
             let progress = min(max(date.timeIntervalSince(start) / duration, 0), 1)
@@ -452,6 +497,8 @@ private struct ListenVideoDynamicBackground: View {
     private struct BackgroundColors {
         let mesh: [Color]
         let glow: Color
+        let lowGlow: Color
+        let mid: Color
         let flash: Color
         let glowOpacity: Double
 
@@ -469,14 +516,16 @@ private struct ListenVideoDynamicBackground: View {
             let bright = Self.shade(
                 palette.topTrailing, brightness: 0.48 + luminances[1] * 0.19 + contrastBoost * 0.14
             )
-            let shadow = Self.shade(
+            let meshShadow = Self.shade(
                 palette.bottomLeading, brightness: 0.11 + luminances[2] * 0.20 - contrastBoost * 0.06
             )
             let glowSource = source[luminances.firstIndex(of: luminances.max() ?? 0) ?? 1]
 
-            mesh = [base[0], bright, base[1], shadow, bright, base[1], base[2], base[0], base[3]]
+            mesh = [base[0], bright, base[1], meshShadow, bright, base[1], base[2], base[0], base[3]]
             glow = Self.shade(glowSource, brightness: 0.73)
-            flash = Self.shade(glowSource, brightness: 0.91)
+            lowGlow = Self.shade(palette.bottomLeading, brightness: 0.48)
+            mid = Self.shade(palette.topTrailing, brightness: 0.76)
+            flash = Self.shade(palette.topLeading, brightness: 0.93)
             glowOpacity = 0.11 + contrastBoost * 0.14
         }
 
@@ -784,7 +833,7 @@ private struct MarqueeTitle: View {
 #if DEBUG
     #Preview("Listen Video Debug Overlay") {
         ListenVideoAudioDebugOverlay(
-            energy: 0.42,
+            levels: ListenVideoBandLevels(low: 0.72, mid: 0.48, high: 0.26),
             snapshot: PlayerUIPlaybackSnapshot(currentTime: 18.62, isPlaying: true, isAudioOnlyHLS: true),
             audio: ListenVideoAudioDiagnostics(
                 sampleOffset: -0.02, secondsAhead: 0.29, bufferCount: 812, sampleRate: 24_000, channelCount: 1
@@ -802,7 +851,7 @@ private struct MarqueeTitle: View {
                 bottomLeading: AmbientColor(red: 0.32, green: 0.33, blue: 0.35),
                 bottomTrailing: AmbientColor(red: 0.31, green: 0.33, blue: 0.34)
             ),
-            audioEnergy: 0.32, isPlaying: true
+            levels: ListenVideoBandLevels(low: 0.62, mid: 0.31, high: 0.25), isPlaying: true
         )
         .ignoresSafeArea()
     }

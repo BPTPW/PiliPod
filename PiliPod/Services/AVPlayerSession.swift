@@ -81,7 +81,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private(set) var errorMessage: String?
     var onSnapshot: ((PlayerUIPlaybackSnapshot) -> Void)?
     var onAmbientPalette: ((AmbientPalette) -> Void)?
-    var onListenVideoAudioEnergy: ((Float) -> Void)?
+    var onListenVideoBandLevels: ((ListenVideoBandLevels) -> Void)?
     var onListenVideoAudioDiagnostics: ((ListenVideoAudioDiagnostics) -> Void)?
 
     init(headers: [String: String], playbackSettings: AudioVideoSettings) {
@@ -799,7 +799,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         listenVideoAudioTask?.cancel()
         listenVideoAudioTask = nil
         listenVideoAudioAnalyzer = listenVideoAudioOutput == nil ? nil : AudioEnvelopeAnalyzer()
-        onListenVideoAudioEnergy?(0)
+        onListenVideoBandLevels?(.init())
         onListenVideoAudioDiagnostics?(.init())
     }
 
@@ -814,7 +814,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             let sample = await analyzer.sample(from: output, at: time)
             guard let self, !Task.isCancelled, self.listenVideoAudioAnalyzer === analyzer else { return }
             self.listenVideoAudioTask = nil
-            self.onListenVideoAudioEnergy?(sample.energy)
+            self.onListenVideoBandLevels?(sample.levels)
             self.onListenVideoAudioDiagnostics?(sample.diagnostics)
         }
     }
