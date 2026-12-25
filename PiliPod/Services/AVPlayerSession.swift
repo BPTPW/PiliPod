@@ -55,6 +55,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private var activeSeekID: UUID?
     private var lastAccessLogBytes: Int64 = 0
     private var lastAccessLogSampleUptime: TimeInterval?
+    private var lastAccessLogUpdateUptime: TimeInterval?
     private var accessLogSpeedBytesPerSecond: Double = 0
     private var ambientVideoOutput: AVPlayerItemVideoOutput?
     private var lastAmbientSampleUptime: TimeInterval = 0
@@ -278,10 +279,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         publish()
     }
 
-    func finishSmartMix(at rate: Double) {
-        if rate != playbackRate { setRate(rate) }
-        player.automaticallyWaitsToMinimizeStalling = true
-    }
 
     @MainActor
     func play(
@@ -366,7 +363,6 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                     self.bridge = bridge
                     let asset = AVURLAsset(url: bridge.playlistURL)
                     let item = AVPlayerItem(asset: asset)
-                    if audioOnly { item.audioTimePitchAlgorithm = .spectral }
                     self.install(item)
                     startup?.mark("播放项目已安装")
                     self.observeFirstFrame()
@@ -458,6 +454,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     func pause() {
         wantsPlayback = false
         player.pause()
+        player.automaticallyWaitsToMinimizeStalling = true
         publish()
     }
 
@@ -512,6 +509,14 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                     } else {
                         self.publish()
                     }
+                }
+            },
+            item.observe(\.isPlaybackBufferEmpty, options: [.new]) { [weak self] item, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.player.currentItem === item, item.isPlaybackBufferEmpty,
+                          self.wantsPlayback, !self.player.automaticallyWaitsToMinimizeStalling else { return }
+                    self.player.automaticallyWaitsToMinimizeStalling = true
+                    self.player.rate = Float(self.playbackRate)
                 }
             },
             item
@@ -732,17 +737,22 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         lastAccessLogBytes = 0
         lastAccessLogSampleUptime = nil
         accessLogSpeedBytesPerSecond = 0
+        lastAccessLogUpdateUptime = nil
     }
 
     /// AVPlayer does not expose a direct download-speed property. Its access
     /// log contains cumulative transferred bytes and per-request bitrate data,
     /// which we sample whenever the loading UI snapshot is published.
     private func updateAccessLogSpeed(for item: AVPlayerItem) -> Double {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastAccessLogUpdateUptime, now - lastAccessLogUpdateUptime < 0.25 {
+            return accessLogSpeedBytesPerSecond
+        }
+        self.lastAccessLogUpdateUptime = now
         guard let events = item.accessLog()?.events, !events.isEmpty else {
             return accessLogSpeedBytesPerSecond
         }
 
-        let now = ProcessInfo.processInfo.systemUptime
         let totalBytes = events.reduce(Int64(0)) { total, event in
             total + max(event.numberOfBytesTransferred, 0)
         }
@@ -801,6 +811,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         isSwitchingDASHItem = false
         activeSeekID = nil
         player.replaceCurrentItem(with: nil)
+        player.automaticallyWaitsToMinimizeStalling = true
         resetAccessLogSpeedTracking()
         bridge?.stop(); bridge = nil
     }

@@ -560,6 +560,7 @@ struct VideoDetailPage: View {
                             },
                             onPlaybackTick: { currentTime in
                                 handleSponsorSegmentPlayback(currentTime: currentTime, player: player)
+                                if player.smartMixEnabled { scheduleSmartMixPreparation() }
                             },
                             onPreloadDanmakuBoundary: { currentTime in
                                 #if DEBUG
@@ -1050,9 +1051,6 @@ struct VideoDetailPage: View {
         }
         .onChange(of: model.player?.isBuffering) { _, isBuffering in
             if isBuffering == true, smartMix.isActive, !smartMix.showsIncoming { cancelSmartMix() }
-        }
-        .onChange(of: model.player?.currentTime) { _, _ in
-            scheduleSmartMixPreparation()
         }
         .onDisappear {
             isPlaybackPageVisible = false

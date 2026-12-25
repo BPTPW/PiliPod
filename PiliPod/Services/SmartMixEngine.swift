@@ -14,6 +14,15 @@ struct SmartMixPlan {
     let incomingRate: Double
     let playbackRate: Double
 
+    // Complete rate changes while both tracks still cover the transition.
+    static let rateGlideStart = 0.40
+    static let rateGlideEnd = 0.75
+
+    private static func averageRate(_ rate: Double) -> Double {
+        let matchedFraction = (rateGlideStart + rateGlideEnd) / 2
+        return rate * matchedFraction + (1 - matchedFraction)
+    }
+
     init?(outgoing: AudioBeatAnalysis, incoming: AudioBeatAnalysis, playbackRate: Double) {
         let tail = outgoing.tail.sections
         let head = incoming.head.sections
@@ -48,9 +57,9 @@ struct SmartMixPlan {
 
                 for foldedRatio in [ratio, ratio / 2, ratio * 2] {
                     let rate = min(max(foldedRatio, 0.8), 1.25)
-                    // Hold tempo through most of the overlap, then return to the selected rate.
-                    let averageRate = 0.875 * rate + 0.125
-                    let length = min(tailEnd - outgoing.beat.time, (headEnd - incoming.beat.time) / averageRate)
+                    let length = min(
+                        tailEnd - outgoing.beat.time, (headEnd - incoming.beat.time) / Self.averageRate(rate)
+                    )
                     guard length >= 1, length >= nominalLength * 0.6 else { continue }
 
                     let beatShift = abs(outgoing.beat.time - preferredStart) +
@@ -80,7 +89,7 @@ struct SmartMixPlan {
             let rate = [ratio, ratio / 2, ratio * 2]
                 .filter { (0.8...1.25).contains($0) }
                 .min { abs(log($0)) < abs(log($1)) } ?? 1
-            let length = min(nominalLength, (headEnd - headFirst.range.lowerBound) / (0.875 * rate + 0.125))
+            let length = min(nominalLength, (headEnd - headFirst.range.lowerBound) / Self.averageRate(rate))
             guard length >= 1 else { return nil }
             outgoingStart = tailEnd - length
             incomingStart = headFirst.range.lowerBound
@@ -135,6 +144,8 @@ final class SmartMixEngine {
         automation = Task { @MainActor [weak self, weak incoming] in
             var previousPosition = plan.incomingStart
             var lastAdvance: TimeInterval = 0
+            var lastRateUpdate: TimeInterval = -.infinity
+            var didRestorePlaybackRate = false
             while !Task.isCancelled, let self, let incoming {
                 let elapsed = (CMClockGetTime(clock) - start).seconds
                 if elapsed < 0 {
@@ -164,14 +175,26 @@ final class SmartMixEngine {
                 if !self.isOverlapping { self.isOverlapping = true }
                 incoming.setVolume(Float(sin(fraction * .pi / 2)))
                 setOutgoingGain(Float(cos(fraction * .pi / 2)))
-                let glide = max(0, fraction * 4 - 3)
-                let rate = plan.incomingRate + (plan.playbackRate - plan.incomingRate) *
-                    glide * glide * (3 - 2 * glide)
-                if abs(rate - incoming.playbackRate) >= 0.002 { incoming.setPlaybackRate(rate) }
+                if !didRestorePlaybackRate {
+                    if fraction >= SmartMixPlan.rateGlideEnd {
+                        if incoming.playbackRate != plan.playbackRate {
+                            incoming.setPlaybackRate(plan.playbackRate)
+                        }
+                        didRestorePlaybackRate = true
+                    } else if fraction > SmartMixPlan.rateGlideStart, elapsed - lastRateUpdate >= 0.12 {
+                        let glide = (fraction - SmartMixPlan.rateGlideStart) /
+                            (SmartMixPlan.rateGlideEnd - SmartMixPlan.rateGlideStart)
+                        let rate = plan.incomingRate + (plan.playbackRate - plan.incomingRate) *
+                            glide * glide * (3 - 2 * glide)
+                        if abs(rate - incoming.playbackRate) >= 0.003 {
+                            incoming.setPlaybackRate(rate)
+                            lastRateUpdate = elapsed
+                        }
+                    }
+                }
                 if fraction >= 0.5, !self.showsIncoming { self.showsIncoming = true }
                 if fraction >= 1 {
                     setOutgoingGain(0)
-                    incoming.finishSmartMix(at: plan.playbackRate)
                     self.isOverlapping = false
                     onOverlapFinished()
                     return

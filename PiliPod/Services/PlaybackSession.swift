@@ -34,6 +34,7 @@ final class PlaybackSession: NSObject {
     private let settings: AudioVideoSettings
     private let avPlayerSession: AVPlayerSession
     private var settingsObserver: NSObjectProtocol?
+    private var lastSnapshotDispatchUptime: TimeInterval = -.infinity
     private var isAmbientModeVisible = false
     @ObservationIgnored var onPlaybackStartedOrFailed: (() -> Void)?
 
@@ -119,6 +120,11 @@ final class PlaybackSession: NSObject {
             let started = !self.isPlaying && snapshot.isPlaying
             let playbackError = self.avPlayerSession.errorMessage
             let failed = playbackError != nil && playbackError != self.playbackError
+            let stateChanged = started || failed || snapshot.isPlaying != self.isPlaying ||
+                snapshot.isBuffering != self.isBuffering
+            let now = ProcessInfo.processInfo.systemUptime
+            guard stateChanged || now - self.lastSnapshotDispatchUptime >= 0.10 else { return }
+            self.lastSnapshotDispatchUptime = now
             self.wantsPlayback = self.avPlayerSession.wantsPlayback
             self.currentTime = snapshot.currentTime
             self.duration = snapshot.duration
@@ -139,9 +145,13 @@ final class PlaybackSession: NSObject {
             }
         }
         avPlayerSession
-            .onListenVideoBandLevels = { [weak self] in self?.listenVideoBandLevels = $0 }
+            .onListenVideoBandLevels = { [weak self] levels in
+                guard let self, self.listenVideoBandLevels != levels else { return }
+                self.listenVideoBandLevels = levels
+            }
         avPlayerSession.onListenVideoAudioDiagnostics = { [weak self] diagnostics in
-            guard let self, self.listenVideoAudioDiagnostics != diagnostics else { return }
+            guard let self, self.listenVideoAudioDebugEnabled,
+                  self.listenVideoAudioDiagnostics != diagnostics else { return }
             self.listenVideoAudioDiagnostics = diagnostics
         }
         settingsObserver = NotificationCenter.default.addObserver(
@@ -217,11 +227,6 @@ final class PlaybackSession: NSObject {
 
     func startSmartMix(at hostTime: CMTime) {
         avPlayerSession.startSmartMix(at: hostTime)
-    }
-
-    func finishSmartMix(at rate: Double) {
-        playbackRate = rate
-        avPlayerSession.finishSmartMix(at: rate)
     }
 
     @MainActor
