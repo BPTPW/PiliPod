@@ -333,6 +333,9 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld 分钟后重试" : {
+
+    },
     "%lld 电池" : {
       "localizations" : {
         "en" : {
@@ -345,6 +348,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 電池"
+          }
+        }
+      }
+    },
+    "%lld/%lld 可用" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld 可用"
           }
         }
       }
@@ -367,6 +380,9 @@
           }
         }
       }
+    },
+    "%lldms" : {
+      "shouldTranslate" : false
     },
     "%llds" : {
       "localizations" : {
@@ -688,7 +704,7 @@
         }
       }
     },
-    "https://www.bsbsb.top" : {
+    "HTTP %lld" : {
       "shouldTranslate" : false
     },
     "Library/Caches" : {
@@ -820,6 +836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "动态"
+          }
+        }
+      }
+    },
+    "NkBe公共镜像源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NkBe Public Mirror"
           }
         }
       }
@@ -1298,6 +1324,17 @@
         }
       }
     },
+    "上游优先" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upstream Preferred"
+          }
+        }
+      }
+    },
     "上限 %@" : {
       "localizations" : {
         "en" : {
@@ -1362,7 +1399,18 @@
         }
       }
     },
+    "不可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unavailable"
+          }
+        }
+      }
+    },
     "不建议更改，除非你有自己的服务器。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -1454,6 +1502,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "みんなのために %@ 件の断片を節約しました"
+          }
+        }
+      }
+    },
+    "主站" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primary"
           }
         }
       }
@@ -2137,6 +2196,17 @@
         }
       }
     },
+    "分钟后重试" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutes until retry"
+          }
+        }
+      }
+    },
     "切换备用播放链接" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2150,6 +2220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "予備の再生URLに切り替え"
+          }
+        }
+      }
+    },
+    "列表文件地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List File URL"
           }
         }
       }
@@ -2554,6 +2634,17 @@
         }
       }
     },
+    "只读" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Only"
+          }
+        }
+      }
+    },
     "可清理缓存总大小" : {
       "localizations" : {
         "en" : {
@@ -2566,6 +2657,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "削除可能なキャッシュの合計サイズ"
+          }
+        }
+      }
+    },
+    "可用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available"
+          }
+        }
+      }
+    },
+    "可读写" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read/Write"
           }
         }
       }
@@ -2954,6 +3066,16 @@
         }
       }
     },
+    "官方审查镜像源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Official Reviewed Mirror"
+          }
+        }
+      }
+    },
     "实时 BPM" : {
       "localizations" : {
         "en" : {
@@ -2998,6 +3120,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "パスワード"
+          }
+        }
+      }
+    },
+    "导入" : {
+
+    },
+    "导入服务器列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Server List"
           }
         }
       }
@@ -3495,6 +3630,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一時停止中"
+          }
+        }
+      }
+    },
+    "已添加" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added"
           }
         }
       }
@@ -5023,6 +5169,32 @@
         }
       }
     },
+    "服务器列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server List"
+          }
+        }
+      }
+    },
+    "服务器响应无效" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid server response"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーの応答が無効です"
+          }
+        }
+      }
+    },
     "服务器地址" : {
       "localizations" : {
         "en" : {
@@ -5165,6 +5337,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "スタイル"
+          }
+        }
+      }
+    },
+    "检测中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking"
+          }
+        }
+      }
+    },
+    "检测所有服务器" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check All Servers"
           }
         }
       }
@@ -5639,6 +5831,9 @@
           }
         }
       }
+    },
+    "添加" : {
+
     },
     "添加任务" : {
       "localizations" : {
@@ -7252,6 +7447,9 @@
         }
       }
     },
+    "自定义服务器" : {
+
+    },
     "获取播放链接失败" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7345,6 +7543,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "履歴の送信間隔"
+          }
+        }
+      }
+    },
+    "设为主站" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set as Primary"
           }
         }
       }
@@ -7461,6 +7669,22 @@
         }
       }
     },
+    "请求超时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request timed out"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リクエストがタイムアウトしました"
+          }
+        }
+      }
+    },
     "请输入短信验证码" : {
       "localizations" : {
         "en" : {
@@ -7489,6 +7713,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "30文字以上のプレーンテキスト文字列を入力してください。"
+          }
+        }
+      }
+    },
+    "读取" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read"
           }
         }
       }
@@ -7894,6 +8128,7 @@
       }
     },
     "重置" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7985,6 +8220,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "エラーの詳細"
+          }
+        }
+      }
+    },
+    "镜像" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mirror"
           }
         }
       }

@@ -63,6 +63,10 @@ struct PiliPodApp: App {
         CacheStorageService.configureSharedURLCacheIfNeeded()
         ErrorLogService.installUncaughtExceptionHandler()
         LoginImportService.restore()
+        #if DEBUG
+            if PreviewSamples.isActive { return }
+        #endif
+        SponsorBlockServerMonitor.shared.start()
     }
 
     var body: some Scene {
