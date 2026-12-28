@@ -120,7 +120,8 @@ final class PlaybackSession: NSObject {
             let started = !self.isPlaying && snapshot.isPlaying
             let playbackError = self.avPlayerSession.errorMessage
             let failed = playbackError != nil && playbackError != self.playbackError
-            let stateChanged = started || failed || snapshot.isPlaying != self.isPlaying ||
+            let stateChanged = failed || self.wantsPlayback != self.avPlayerSession.wantsPlayback ||
+                snapshot.isPlaying != self.isPlaying ||
                 snapshot.isBuffering != self.isBuffering
             let now = ProcessInfo.processInfo.systemUptime
             guard stateChanged || now - self.lastSnapshotDispatchUptime >= 0.10 else { return }
@@ -219,14 +220,18 @@ final class PlaybackSession: NSObject {
     func setVolume(_ volume: Float) { avPlayerSession.setVolume(volume) }
 
     @MainActor
-    func prepareSmartMix(stream: DashStream, position: TimeInterval, rate: Double) async throws {
+    func prepareSmartMix(stream: DashStream, plan: SmartMixPlan) async throws {
         setListenVideoModeActive(true)
-        playbackRate = rate
-        try await avPlayerSession.prepareSmartMix(stream: stream, position: position, rate: rate)
+        playbackRate = plan.playbackRate
+        try await avPlayerSession.prepareSmartMix(stream: stream, plan: plan)
     }
 
-    func startSmartMix(at hostTime: CMTime) {
+    func startSmartMix(at hostTime: CMTime) -> Bool {
         avPlayerSession.startSmartMix(at: hostTime)
+    }
+
+    func finishSmartMix() {
+        avPlayerSession.finishSmartMix()
     }
 
     @MainActor

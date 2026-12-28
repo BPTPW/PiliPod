@@ -7,96 +7,132 @@ struct SmartMixHandoff {
     let adopt: () -> PlaybackSession?
 }
 
-struct SmartMixPlan {
+struct SmartMixPlan: Sendable {
     let outgoingStart: TimeInterval
     let incomingStart: TimeInterval
     let duration: TimeInterval
-    let incomingRate: Double
     let playbackRate: Double
+    let outgoingTempo: Double
 
-    // Complete rate changes while both tracks still cover the transition.
-    static let rateGlideStart = 0.40
-    static let rateGlideEnd = 0.75
+    // Let the dry and processed tails crossfade at identical speed before the tempo changes.
+    static let glideStart: TimeInterval = 0.30
+    static let glideEnd: TimeInterval = 1.70
 
-    private static func averageRate(_ rate: Double) -> Double {
-        let matchedFraction = (rateGlideStart + rateGlideEnd) / 2
-        return rate * matchedFraction + (1 - matchedFraction)
+    var tailMediaDuration: TimeInterval {
+        let glideMidpoint = (Self.glideStart + Self.glideEnd) / 2
+        return playbackRate * (duration * outgoingTempo + (1 - outgoingTempo) * glideMidpoint)
     }
 
-    init?(outgoing: AudioBeatAnalysis, incoming: AudioBeatAnalysis, playbackRate: Double) {
+    init?(
+        outgoing: AudioBeatAnalysis, incoming: AudioBeatAnalysis, playbackRate: Double,
+        canStretchTail: Bool
+    ) {
         let tail = outgoing.tail.sections
         let head = incoming.head.sections
         guard let tailFirst = tail.first, let tailLast = tail.last,
               let headFirst = head.first, let headLast = head.last,
               playbackRate.isFinite, playbackRate > 0 else { return nil }
 
+        let tailStart = tailFirst.range.lowerBound
         let tailEnd = tailLast.range.upperBound
+        let headStart = headFirst.range.lowerBound
         let headEnd = headLast.range.upperBound
-        let nominalLength = min(tailEnd - tailFirst.range.lowerBound, headEnd - headFirst.range.lowerBound)
-        guard nominalLength.isFinite, nominalLength >= 1 else { return nil }
-        let preferredStart = tailEnd - nominalLength
+        let length = min(tailEnd - tailStart, headEnd - headStart)
+        guard length.isFinite, length >= 1 else { return nil }
 
+        // Anchor near equal gain. This also aligns the most audible beats when only
+        // the two unmodified streams are available, without accumulating intro drift.
         typealias Anchor = (beat: AudioBeatAnalysis.Beat, section: AudioBeatAnalysis.Section)
-        func anchors(_ sections: [AudioBeatAnalysis.Section]) -> [Anchor] {
-            sections.flatMap { section in
-                section.beats.filter { section.range.contains($0.time) }.map { ($0, section) }
+        func anchors(_ sections: [AudioBeatAnalysis.Section], near center: Double) -> [Anchor] {
+            sections.flatMap { section -> [Anchor] in
+                guard section.bpm.isFinite, section.bpm > 0 else { return [] }
+                let window = min(5, max(2.5, 240 / section.bpm))
+                return section.beats.filter {
+                    section.range.contains($0.time) && abs($0.time - center) <= window
+                }.map { ($0, section) }
             }
         }
-        let tailBeats = anchors(tail)
-        let headBeats = anchors(head)
-        let tailWindow = max(2.5, 240 / tailLast.bpm)
-        let headWindow = max(2.5, 240 / headFirst.bpm)
-        let outgoingCandidates = tailBeats.filter { abs($0.beat.time - preferredStart) <= tailWindow }
-        let incomingCandidates = headBeats.filter { $0.beat.time - headFirst.range.lowerBound <= headWindow }
+        let tailBeats = anchors(tail, near: tailEnd - length / 2)
+        let headBeats = anchors(head, near: headStart + length / 2)
+        var best: (score: Double, start: Double, head: Double, length: Double, tempo: Double)?
+        for outgoing in tailBeats {
+            for incoming in headBeats {
+                let ratio = incoming.section.bpm / outgoing.section.bpm
+                guard ratio.isFinite, ratio > 0,
+                      let folded = [ratio, ratio / 2, ratio * 2].min(by: { abs(log($0)) < abs(log($1)) })
+                else { continue }
+                let stretch = canStretchTail && length / playbackRate >= 4 && abs(folded - 1) >= 0.003
+                let tempo = stretch ? min(max(folded, 0.8), 1.25) : 1
 
-        var best: (score: Double, start: Double, head: Double, length: Double, rate: Double)?
-        for outgoing in outgoingCandidates {
-            for incoming in incomingCandidates {
-                let ratio = outgoing.section.bpm / incoming.section.bpm
-                guard ratio.isFinite, ratio > 0 else { continue }
-
-                for foldedRatio in [ratio, ratio / 2, ratio * 2] {
-                    let rate = min(max(foldedRatio, 0.8), 1.25)
-                    let length = min(
-                        tailEnd - outgoing.beat.time, (headEnd - incoming.beat.time) / Self.averageRate(rate)
-                    )
-                    guard length >= 1, length >= nominalLength * 0.6 else { continue }
-
-                    let beatShift = abs(outgoing.beat.time - preferredStart) +
-                        (incoming.beat.time - headFirst.range.lowerBound)
-                    let tempoError = abs(log(foldedRatio / rate))
-                    var score = beatShift + abs(log(rate)) * 8 + tempoError * 30
-                    if outgoing.beat.isDownbeat && incoming.beat.isDownbeat {
-                        score -= 8
-                        if let tailMeter = outgoing.section.beatsPerBar, let headMeter = incoming.section.beatsPerBar {
-                            let barRatio = Double(tailMeter) * rate / (Double(headMeter) * ratio)
-                            if abs(barRatio - 1) < 0.1 { score -= 4 }
-                        }
+                // Integrate the smoothstep ramp. After the glide the tail has consumed
+                // tempo * elapsed + offset media seconds at 1x.
+                let offset = (1 - tempo) * playbackRate * (Self.glideStart + Self.glideEnd) / 2
+                let before = min(
+                    (outgoing.beat.time - tailStart - offset) / tempo,
+                    incoming.beat.time - headStart
+                )
+                guard before >= 0, !stretch || before >= Self.glideEnd * playbackRate else { continue }
+                let start = max(tailStart, outgoing.beat.time - before * tempo - offset)
+                let head = max(headStart, incoming.beat.time - before)
+                let span = min(
+                    (tailEnd - start - offset) / tempo,
+                    tailEnd - start, headEnd - head
+                )
+                guard span >= max(1, length * 0.6), before < span else { continue }
+                let beatShift = abs(before - span / 2) + (head - headStart)
+                var score = beatShift + (length - span) + abs(log(tempo)) * 8 + abs(log(folded / tempo)) * 30
+                if outgoing.beat.isDownbeat && incoming.beat.isDownbeat {
+                    score -= 8
+                    if let tailMeter = outgoing.section.beatsPerBar, let headMeter = incoming.section.beatsPerBar {
+                        let barRatio = Double(tailMeter) * ratio / (Double(headMeter) * tempo)
+                        if abs(barRatio - 1) < 0.1 { score -= 4 }
                     }
-                    if let best, score >= best.score { continue }
-                    best = (score, outgoing.beat.time, incoming.beat.time, length, rate)
                 }
+                if let best, score >= best.score { continue }
+                best = (score, start, head, span, tempo)
             }
         }
 
-        if let best {
-            outgoingStart = best.start
-            incomingStart = best.head
-            duration = best.length / playbackRate
-            incomingRate = best.rate * playbackRate
-        } else {
-            let ratio = tailLast.bpm / headFirst.bpm
-            let rate = [ratio, ratio / 2, ratio * 2]
-                .filter { (0.8...1.25).contains($0) }
-                .min { abs(log($0)) < abs(log($1)) } ?? 1
-            let length = min(nominalLength, (headEnd - headFirst.range.lowerBound) / Self.averageRate(rate))
-            guard length >= 1 else { return nil }
-            outgoingStart = tailEnd - length
-            incomingStart = headFirst.range.lowerBound
-            duration = length / playbackRate
-            incomingRate = rate * playbackRate
-        }
+        outgoingStart = best?.start ?? tailEnd - length
+        incomingStart = best?.head ?? headStart
+        duration = (best?.length ?? length) / playbackRate
+        outgoingTempo = best?.tempo ?? 1
         self.playbackRate = playbackRate
+    }
+}
+
+/// Only the incoming media clock can advance the fade. Host time is used for
+/// detecting a stalled clock and smoothing recovery, never to presume playback.
+struct SmartMixProgress {
+    private let origin: TimeInterval
+    private var lastPosition: TimeInterval
+    private let span: TimeInterval
+    private var lastAdvance: TimeInterval = 0
+    private var lastTick: TimeInterval = 0
+    private(set) var fraction: Double = 0
+    private(set) var blend: Double = 0
+    private(set) var isStalled = false
+    private(set) var timedOut = false
+
+    init(plan: SmartMixPlan, origin: TimeInterval) {
+        self.origin = origin
+        lastPosition = origin
+        span = plan.duration * plan.playbackRate
+    }
+
+    mutating func update(elapsed: TimeInterval, position: TimeInterval, buffering: Bool) {
+        let interval = max(0, elapsed - lastTick)
+        lastTick = elapsed
+        if !buffering, position.isFinite, position > lastPosition {
+            lastPosition = position
+            fraction = min((position - origin) / span, 1)
+            lastAdvance = elapsed
+        }
+        let stalledFor = elapsed - lastAdvance
+        isStalled = buffering || stalledFor >= 0.08
+        timedOut = stalledFor >= 1.5
+        // Cover short underruns with the playing tail, and recover without a gain jump.
+        blend = isStalled ? max(0, blend - interval / 0.12) : min(fraction, blend + interval / 0.22)
     }
 }
 
@@ -110,42 +146,67 @@ final class SmartMixEngine {
 
     @ObservationIgnored private var incoming: PlaybackSession?
     @ObservationIgnored private var plan: SmartMixPlan?
+    @ObservationIgnored private var tail: SmartMixTail?
     @ObservationIgnored private var automation: Task<Void, Never>?
     @ObservationIgnored private var restoreOutgoing: (() -> Void)?
 
-    func prepare(plan: SmartMixPlan, stream: DashStream) async throws {
+    func prepare(
+        outgoing: AudioBeatAnalysis, incoming head: AudioBeatAnalysis, tailURL: URL?,
+        playbackRate: Double, stream: DashStream
+    ) async throws -> SmartMixPlan {
+        func makePlan(stretch: Bool) throws -> SmartMixPlan {
+            guard let plan = SmartMixPlan(
+                outgoing: outgoing, incoming: head, playbackRate: playbackRate, canStretchTail: stretch
+            ) else { throw AVPlayerSession.PlaybackError.preparationFailed }
+            return plan
+        }
+        var plan = try makePlan(stretch: tailURL != nil)
+        var tail: SmartMixTail?
+        if let tailURL, plan.outgoingTempo != 1 {
+            let processor = SmartMixTail(plan: plan)
+            do {
+                try await processor.prepare(url: tailURL, duration: outgoing.duration)
+                tail = processor
+            } catch {
+                try Task.checkCancellation()
+                plan = try makePlan(stretch: false)
+            }
+        }
         let player = PlaybackSession()
         do {
-            try await player.prepareSmartMix(stream: stream, position: plan.incomingStart, rate: plan.incomingRate)
+            try await player.prepareSmartMix(stream: stream, plan: plan)
             try Task.checkCancellation()
         } catch {
             player.stop()
+            await tail?.stop()
             throw error
         }
-        incoming?.stop()
+        stop()
         incoming = player
         self.plan = plan
+        self.tail = tail
+        return plan
     }
 
     var incomingTime: TimeInterval { incoming?.playbackClockPosition ?? 0 }
     var incomingLevels: ListenVideoBandLevels { incoming?.listenVideoBandLevels ?? .init() }
 
     func start(
-        after delay: TimeInterval, setOutgoingGain: @escaping (Float) -> Void,
+        after delay: TimeInterval, outgoing: PlaybackSession,
         onOverlapFinished: @escaping () -> Void
     ) {
-        guard !isActive, let incoming, let plan else { return }
+        guard !isActive, let incoming, let plan, outgoing.wantsPlayback else { return }
         let clock = CMClockGetHostTimeClock()
         let start = CMClockGetTime(clock) + CMTime(seconds: delay, preferredTimescale: 60_000)
+        let origin = incoming.playbackClockPosition
+        guard origin.isFinite, incoming.startSmartMix(at: start) else { return }
         isActive = true
-        restoreOutgoing = { setOutgoingGain(1) }
-        incoming.startSmartMix(at: start)
+        restoreOutgoing = { outgoing.setVolume(1) }
 
-        automation = Task { @MainActor [weak self, weak incoming] in
-            var previousPosition = plan.incomingStart
-            var lastAdvance: TimeInterval = 0
-            var lastRateUpdate: TimeInterval = -.infinity
-            var didRestorePlaybackRate = false
+        automation = Task { @MainActor [weak self, weak incoming, tail] in
+            guard !Task.isCancelled else { return }
+            await tail?.start(at: start)
+            var progress = SmartMixProgress(plan: plan, origin: origin)
             while !Task.isCancelled, let self, let incoming {
                 let elapsed = (CMClockGetTime(clock) - start).seconds
                 if elapsed < 0 {
@@ -153,59 +214,44 @@ final class SmartMixEngine {
                     continue
                 }
 
-                // Keep the normal track audible if the preroll underruns.
-                guard incoming.wantsPlayback, !incoming.isBuffering, !incoming.hasFailedPlayback else {
+                progress.update(
+                    elapsed: elapsed, position: incoming.playbackClockPosition,
+                    buffering: incoming.isBuffering
+                )
+                let outgoingEnded = !outgoing.wantsPlayback || outgoing.hasFailedPlayback
+                guard incoming.wantsPlayback, !incoming.hasFailedPlayback,
+                      !progress.timedOut || outgoingEnded else {
                     self.stop()
+                    if outgoingEnded { outgoing.onPlaybackEnded?() }
                     return
                 }
-                let position = incoming.playbackClockPosition
-                if position.isFinite, position > previousPosition {
-                    previousPosition = position
-                    lastAdvance = elapsed
-                } else if elapsed - lastAdvance > 0.2 {
-                    self.stop()
-                    return
-                }
-                guard previousPosition > plan.incomingStart else {
-                    try? await Task.sleep(for: .milliseconds(16))
-                    continue
-                }
-
-                let fraction = min(elapsed / plan.duration, 1)
-                if !self.isOverlapping { self.isOverlapping = true }
-                incoming.setVolume(Float(sin(fraction * .pi / 2)))
-                setOutgoingGain(Float(cos(fraction * .pi / 2)))
-                if !didRestorePlaybackRate {
-                    if fraction >= SmartMixPlan.rateGlideEnd {
-                        if incoming.playbackRate != plan.playbackRate {
-                            incoming.setPlaybackRate(plan.playbackRate)
-                        }
-                        didRestorePlaybackRate = true
-                    } else if fraction > SmartMixPlan.rateGlideStart, elapsed - lastRateUpdate >= 0.12 {
-                        let glide = (fraction - SmartMixPlan.rateGlideStart) /
-                            (SmartMixPlan.rateGlideEnd - SmartMixPlan.rateGlideStart)
-                        let rate = plan.incomingRate + (plan.playbackRate - plan.incomingRate) *
-                            glide * glide * (3 - 2 * glide)
-                        if abs(rate - incoming.playbackRate) >= 0.003 {
-                            incoming.setPlaybackRate(rate)
-                            lastRateUpdate = elapsed
-                        }
-                    }
-                }
-                if fraction >= 0.5, !self.showsIncoming { self.showsIncoming = true }
-                if fraction >= 1 {
-                    setOutgoingGain(0)
+                if progress.blend >= 1 || outgoingEnded {
+                    incoming.setVolume(1)
+                    outgoing.setVolume(0)
+                    self.releaseTail()
+                    self.showsIncoming = true
                     self.isOverlapping = false
                     onOverlapFinished()
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(25))
+
+                let angle = progress.blend * .pi / 2
+                let outgoingGain = Float(cos(angle))
+                let dry = await tail?.update(elapsed: elapsed, gain: outgoingGain) ?? 1
+                guard !Task.isCancelled else { return }
+                incoming.setVolume(Float(sin(angle)))
+                outgoing.setVolume(dry * outgoingGain)
+                let overlapping = progress.blend > 0 && !progress.isStalled
+                if self.isOverlapping != overlapping { self.isOverlapping = overlapping }
+                if progress.fraction >= 0.5, !self.showsIncoming { self.showsIncoming = true }
+                try? await Task.sleep(for: .milliseconds(20))
             }
         }
     }
 
     func takeIncoming() -> PlaybackSession? {
         guard let incoming, isActive else { return nil }
+        incoming.finishSmartMix()
         clear()
         return incoming
     }
@@ -216,9 +262,17 @@ final class SmartMixEngine {
         clear()
     }
 
+    private func releaseTail() {
+        if let tail {
+            self.tail = nil
+            Task { await tail.stop() }
+        }
+    }
+
     private func clear() {
         automation?.cancel()
         automation = nil
+        releaseTail()
         incoming = nil
         plan = nil
         restoreOutgoing = nil

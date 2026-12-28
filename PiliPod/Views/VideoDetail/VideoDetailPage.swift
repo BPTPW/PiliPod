@@ -2224,11 +2224,12 @@ struct VideoDetailPage: View {
                     )
                     let records = try await (current, next)
                     guard !Task.isCancelled, smartMixPreparationID == preparationID,
-                          let currentRecord = records.0,
-                          let plan = SmartMixPlan(
-                            outgoing: currentRecord.result, incoming: records.1.result, playbackRate: rate
-                          ) else { return }
-                    try await smartMix.prepare(plan: plan, stream: nextStream)
+                          let currentRecord = records.0 else { return }
+                    let plan = try await smartMix.prepare(
+                        outgoing: currentRecord.result, incoming: records.1.result,
+                        tailURL: AudioAnalysisStore.audioURL(for: currentRecord),
+                        playbackRate: rate, stream: nextStream
+                    )
                     guard !Task.isCancelled, smartMixPreparationID == preparationID else { return }
                     preparedMix = .init(plan: plan, next: records.1, stream: nextStream, target: target)
                     scheduleSmartMixPreparation()
@@ -2246,9 +2247,9 @@ struct VideoDetailPage: View {
         guard let preparedMix, player.isPlaying, !player.isBuffering else { return }
         let delay = (preparedMix.plan.outgoingStart - player.playbackClockPosition) / rate
         // Leave enough lead time for scheduling on the shared audio host clock.
-        guard (0.025...0.30).contains(delay) else { return }
+        guard (0.10...0.55).contains(delay) else { return }
 
-        smartMix.start(after: delay, setOutgoingGain: { player.setVolume($0) }) {
+        smartMix.start(after: delay, outgoing: player) {
             let handoff = SmartMixHandoff(
                 cid: preparedMix.next.cid,
                 stream: preparedMix.stream,
