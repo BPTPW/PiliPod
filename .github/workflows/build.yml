@@ -27,6 +27,8 @@ jobs:
             - name: Generate Build Number & Build IPA
               id: build_ipa
               run: |
+                  echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
                   # 1. 获取 Git 总提交次数作为构建编号 (Build Number)
                   BUILD_NUMBER=$(git rev-list --count HEAD)
                   echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
@@ -140,6 +142,7 @@ jobs:
               uses: softprops/action-gh-release@v2
               with:
                   tag_name: ${{ inputs.tag_name }}
+                  target_commitish: ${{ steps.build_ipa.outputs.commit_sha }}
                   name: 'PiliPod ${{ inputs.tag_name }} (Build ${{ env.BUILD_NUMBER }})'
                   body_path: changelog.txt
                   draft: false
