@@ -24,11 +24,15 @@ import SwiftUI
         @MainActor
         static func updateOrientation(
             to mask: UIInterfaceOrientationMask,
-            in scene: UIWindowScene? = nil
+            in scene: UIWindowScene? = nil,
+            onFailure: (() -> Void)? = nil
         ) {
             supportedInterfaceOrientations = mask
 
-            guard let windowScene = scene ?? activeWindowScene else { return }
+            guard let windowScene = scene ?? activeWindowScene else {
+                onFailure?()
+                return
+            }
             for window in windowScene.windows {
                 window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             }
@@ -38,6 +42,7 @@ import SwiftUI
             )
             windowScene.requestGeometryUpdate(preferences) { error in
                 print("requestGeometryUpdate failed: \(error.localizedDescription)")
+                onFailure?()
             }
         }
 

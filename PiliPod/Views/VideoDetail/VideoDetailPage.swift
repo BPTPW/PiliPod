@@ -78,6 +78,7 @@ private struct TripleChargeButtonEffect: ViewModifier {
 #if canImport(UIKit)
 private struct VideoFullscreenOrientationScope: View {
     let orientationMask: UIInterfaceOrientationMask
+    let onPortraitRequestFailure: () -> Void
 
     var body: some View {
         Color.clear
@@ -89,7 +90,7 @@ private struct VideoFullscreenOrientationScope: View {
                 PiliPodAppDelegate.updateOrientation(to: orientationMask)
             }
             .onDisappear {
-                PiliPodAppDelegate.updateOrientation(to: .portrait)
+                PiliPodAppDelegate.updateOrientation(to: .portrait, onFailure: onPortraitRequestFailure)
             }
     }
 }
@@ -168,6 +169,8 @@ struct VideoDetailPage: View {
     @State private var startPosition: VideoDetailViewModel.StartPosition = .resumeHistory
     @State private var isPlaylistPresented = false
     @State private var playlistIsOnScreen = false
+    @State private var pendingFullscreenMode: FullscreenMode?
+    @State private var isWaitingForPortraitLayout = false
     @State private var playlistDetent = VideoPlaybackPlaylistDrawer.collapsedDetent
     @State private var isPlaybackPageVisible = false
     @State private var isOtherSheetActive = false
@@ -885,8 +888,13 @@ struct VideoDetailPage: View {
                 }
             }
             .background(NavigationPopGestureEnabler())
-            .allowsHitTesting(!isClosing)
+            .allowsHitTesting(!isClosing && pendingFullscreenMode == nil)
         }
+#if canImport(UIKit)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+            restorePlaylistAfterPortraitLayout()
+        }
+#endif
     }
 
     private var requestsOtherSheet: Bool {
@@ -897,6 +905,7 @@ struct VideoDetailPage: View {
 
     private var shouldShowPlaylist: Bool {
         playlist.title != nil && isPlaybackPageVisible && !isFullscreen && !isClosing
+            && pendingFullscreenMode == nil && !isWaitingForPortraitLayout
             && !showsVideoPageDrawer && !showsSponsorSubmitSheet
             && selectedRelatedVideo == nil && selectedUserSpaceRoute == nil && offlineCachePrefill == nil
             && !requestsOtherSheet && !isOtherSheetActive
@@ -945,6 +954,9 @@ struct VideoDetailPage: View {
         playlistIsOnScreen = false
         if isClosing {
             onBack()
+        } else if let mode = pendingFullscreenMode {
+            pendingFullscreenMode = nil
+            setFullscreenMode(mode)
         } else {
             updatePlaylistPresentation()
         }
@@ -960,7 +972,8 @@ struct VideoDetailPage: View {
         .background {
             if isFullscreen {
                 VideoFullscreenOrientationScope(
-                    orientationMask: fullscreenOrientationMask
+                    orientationMask: fullscreenOrientationMask,
+                    onPortraitRequestFailure: { isWaitingForPortraitLayout = false }
                 )
             }
         }
@@ -1065,6 +1078,8 @@ struct VideoDetailPage: View {
         }
         .onDisappear {
             isPlaybackPageVisible = false
+            pendingFullscreenMode = nil
+            isWaitingForPortraitLayout = false
             waitingForPlaylist = false
             videoLoadTask?.cancel()
             videoLoadTask = nil
@@ -2584,9 +2599,24 @@ struct VideoDetailPage: View {
         )
     }
 
+    private func restorePlaylistAfterPortraitLayout() {
+        guard isWaitingForPortraitLayout,
+              let scene = PiliPodAppDelegate.activeWindowScene,
+              scene.effectiveGeometry.interfaceOrientation.isPortrait else { return }
+
+        let coordinator = scene.keyWindow?.rootViewController?.transitionCoordinator
+        let isRotating = coordinator?.animate(alongsideTransition: nil) { _ in
+            isWaitingForPortraitLayout = false
+        } ?? false
+        if !isRotating {
+            isWaitingForPortraitLayout = false
+        }
+    }
+
 #endif
 
     private func toggleFullscreenManually() {
+        guard pendingFullscreenMode == nil else { return }
         let nextMode: FullscreenMode
         if isFullscreen {
             nextMode = .inline
@@ -2599,8 +2629,22 @@ struct VideoDetailPage: View {
             updatePreferredFullscreenOrientation(from: currentInterfaceOrientation())
 #endif
         }
+        setFullscreenMode(nextMode)
+    }
+
+    private func setFullscreenMode(_ mode: FullscreenMode) {
+        // The presented sheet can still influence the scene's orientation until dismissal completes.
+        if mode != .inline, playlistIsOnScreen {
+            pendingFullscreenMode = mode
+            return
+        }
+#if canImport(UIKit)
+        if mode == .inline, playlist.title != nil, currentInterfaceOrientation()?.isLandscape == true {
+            isWaitingForPortraitLayout = true
+        }
+#endif
         withAnimation(.easeInOut(duration: 0.2)) {
-            fullscreenMode = nextMode
+            fullscreenMode = mode
         }
     }
 
@@ -2610,14 +2654,14 @@ struct VideoDetailPage: View {
         let deviceOrientation = UIDevice.current.orientation
         if deviceOrientation.isLandscape {
             updatePreferredFullscreenOrientation(from: deviceOrientation)
-            if !isFullscreen, viewModel.dashStream?.isPortrait == false {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    fullscreenMode = .rotatedLandscape
-                }
+            if !isFullscreen, pendingFullscreenMode == nil, viewModel.dashStream?.isPortrait == false {
+                setFullscreenMode(.rotatedLandscape)
             }
-        } else if deviceOrientation.isPortrait, fullscreenMode == .rotatedLandscape {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                fullscreenMode = .inline
+        } else if deviceOrientation.isPortrait {
+            if pendingFullscreenMode == .rotatedLandscape {
+                pendingFullscreenMode = nil
+            } else if fullscreenMode == .rotatedLandscape {
+                setFullscreenMode(.inline)
             }
         }
     }
