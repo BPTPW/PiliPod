@@ -190,6 +190,18 @@ final class SmartMixEngine {
 
     var incomingTime: TimeInterval { incoming?.playbackClockPosition ?? 0 }
     var incomingLevels: ListenVideoBandLevels { incoming?.listenVideoBandLevels ?? .init() }
+    var displayedPlayer: PlaybackSession? { showsIncoming ? incoming : nil }
+
+    /// A transport command after the midpoint commits the already-playing track.
+    /// Keep it available while a page handoff is still fetching metadata.
+    func finishOverlap() {
+        automation?.cancel()
+        automation = nil
+        releaseTail()
+        incoming?.setVolume(1)
+        showsIncoming = true
+        isOverlapping = false
+    }
 
     func start(
         after delay: TimeInterval, outgoing: PlaybackSession,
@@ -226,11 +238,8 @@ final class SmartMixEngine {
                     return
                 }
                 if progress.blend >= 1 || outgoingEnded {
-                    incoming.setVolume(1)
                     outgoing.setVolume(0)
-                    self.releaseTail()
-                    self.showsIncoming = true
-                    self.isOverlapping = false
+                    self.finishOverlap()
                     onOverlapFinished()
                     return
                 }

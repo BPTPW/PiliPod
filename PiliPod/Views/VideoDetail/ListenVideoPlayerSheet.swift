@@ -37,7 +37,7 @@ struct ListenVideoPlayerSheet: View {
     @Environment(\.dismiss) private var dismissPresentation
 
     private var snapshot: PlayerUIPlaybackSnapshot { player.uiSnapshot }
-    private var isPlaying: Bool { incomingTrack != nil || snapshot.isPlaying }
+    private var isPlaying: Bool { smartMix?.displayedPlayer?.isPlaying ?? snapshot.isPlaying }
     private var displayedTitle: String { incomingTrack?.title ?? title }
     private var displayedArtist: String { incomingTrack?.artist ?? artist }
     private var displayedCoverURL: URL? {
@@ -131,8 +131,6 @@ struct ListenVideoPlayerSheet: View {
                             onSeek: onSeek
                         )
                     }
-                    .allowsHitTesting(incomingTrack == nil)
-                    .accessibilityRespondsToUserInteraction(incomingTrack == nil)
                     .frame(width: maximumArtworkSide)
                     .padding(.top, 25)
 

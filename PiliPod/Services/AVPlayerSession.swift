@@ -217,7 +217,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         configureBackgroundPlayback(allowsPlayback: playbackSettings.allowsBackgroundPlayback)
         if active { stopPictureInPicture() }
         guard let activeStream else { return }
-        let position = pendingSeekTime ?? failedPlaybackTime ?? snapshot.currentTime
+        let playhead = playbackClockPosition
+        let position = pendingSeekTime ?? failedPlaybackTime ??
+            (playhead.isFinite && playhead >= 0 ? playhead : snapshot.currentTime)
         prepareDASH(
             stream: activeStream,
             initialSeekTime: position,
