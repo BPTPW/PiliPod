@@ -408,13 +408,15 @@ private struct ListenVideoDynamicBackground: View, Animatable {
     let levels: ListenVideoBandLevels
     let isPlaying: Bool
 
-    @State private var phaseOrigin = Date()
-    @State private var phaseAtOrigin = 0.0
+    @State private var flowClock = FlowClock()
+    @State private var settleUntil: Date?
+    @State private var pauseShade = PulseTransition()
     @State private var lowPulse = PulseTransition()
     @State private var midPulse = PulseTransition()
     @State private var highPulse = PulseTransition()
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     init(palette: AmbientPalette, levels: ListenVideoBandLevels, isPlaying: Bool) {
         self.palette = palette == .fallback ? Self.fallbackPalette : palette
@@ -452,115 +454,130 @@ private struct ListenVideoDynamicBackground: View, Animatable {
 
     private var isAnimating: Bool { !reduceMotion && isPlaying }
 
-    private var effectiveSpeed: Double { isAnimating ? 1 : 0 }
-
-    private var activeLevels: ListenVideoBandLevels {
-        isAnimating ? levels : ListenVideoBandLevels()
-    }
-
     var body: some View {
         let colors = BackgroundColors(palette: palette)
 
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { context in
-            let time = max(context.date.timeIntervalSince(phaseOrigin), 0)
-            let phase = Float(phaseAtOrigin + time * effectiveSpeed)
-            let amount: Float = reduceMotion ? 0 : 1
-            let horizontalMotion = sin(phase * 0.72) * 0.16 * amount
-            let verticalMotion = cos(phase * 0.56) * 0.14 * amount
-            let low = isAnimating ? lowPulse.value(at: context.date) : 0
-            let mid = isAnimating ? midPulse.value(at: context.date) * 0.8 : 0
-            let high = isAnimating ? highPulse.value(at: context.date) : 0
-            let glowCenter = UnitPoint(
-                x: 0.68 + CGFloat(sin(phase * 0.52) * 0.20 * amount),
-                y: 0.26 + CGFloat(cos(phase * 0.37) * 0.17 * amount)
-            )
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !flowClock.isRunning && settleUntil == nil)) {
+            context in
+            let phase = flowClock.phase(at: context.date)
+            let low = lowPulse.value(at: context.date)
+            let mid = midPulse.value(at: context.date)
+            let high = highPulse.value(at: context.date)
+            let horizontalFlow = Float(sin(phase * 0.72))
+            let verticalFlow = Float(cos(phase * 0.56))
+            let edgeFlow = Float(sin(phase * 0.46 + 0.9))
+            let points: [SIMD2<Float>] = [
+                SIMD2<Float>(0, 0),
+                SIMD2<Float>(0.52 + edgeFlow * 0.20, 0),
+                SIMD2<Float>(1, 0),
+                SIMD2<Float>(0, 0.48 - verticalFlow * 0.19),
+                SIMD2<Float>(
+                    0.49 + horizontalFlow * (0.22 + Float(low) * 0.07),
+                    0.51 + verticalFlow * (0.18 + Float(low) * 0.05)
+                ),
+                SIMD2<Float>(1, 0.49 + edgeFlow * 0.20),
+                SIMD2<Float>(0, 1),
+                SIMD2<Float>(0.50 - horizontalFlow * 0.20, 1),
+                SIMD2<Float>(1, 1),
+            ]
 
             MeshGradient(
                 width: 3,
                 height: 3,
-                points: [
-                    SIMD2<Float>(0, 0), SIMD2<Float>(0.5 + horizontalMotion * 0.38, 0),
-                    SIMD2<Float>(
-                        1,
-                        0
-                    ),
-                    SIMD2<Float>(0, 0.5 - verticalMotion * 0.42),
-                    SIMD2<Float>(0.5 + horizontalMotion, 0.5 + verticalMotion),
-                    SIMD2<Float>(1, 0.5 + verticalMotion * 0.55),
-                    SIMD2<Float>(0, 1), SIMD2<Float>(0.5 - horizontalMotion * 0.58, 1),
-                    SIMD2<Float>(
-                        1,
-                        1
-                    ),
-                ],
-                colors: colors.mesh
+                points: points,
+                colors: colors.mesh(points: points, phase: phase, low: low, mid: mid, high: high)
             )
             .scaleEffect(1.10)
             .blur(radius: 42, opaque: true)
+            .overlay(Color.black.opacity(0.24 + pauseShade.value(at: context.date)))
+            .clipped()
             .overlay {
-                RadialGradient(
-                    colors: [
-                        colors.glow.opacity(colors.glowOpacity),
-                        colors.glow.opacity(colors.glowOpacity * 0.44),
-                        .clear,
-                    ],
-                    center: glowCenter,
-                    startRadius: 0,
-                    endRadius: 310
-                )
-            }
-            .overlay {
-                RadialGradient(
-                    colors: [colors.lowGlow.opacity(low * 0.58), .clear],
-                    center: UnitPoint(
-                        x: 0.31 - CGFloat(horizontalMotion) * 0.7,
-                        y: 0.64 + CGFloat(verticalMotion) * 0.7
-                    ),
-                    startRadius: 0,
-                    endRadius: 280
-                )
-                .blendMode(.screen)
-            }
-            .overlay {
-                ZStack {
-                    RadialGradient(
-                        colors: [colors.mid.opacity(mid * 0.46), colors.mid.opacity(mid * 0.13), .clear],
-                        center: glowCenter,
-                        startRadius: 0,
-                        endRadius: 250 + CGFloat(mid) * 94
-                    )
-                    RadialGradient(
-                        colors: [colors.flash.opacity(high * 0.51), colors.flash.opacity(high * 0.14), .clear],
-                        center: UnitPoint(
-                            x: 0.28 + CGFloat(horizontalMotion) * 0.8,
-                            y: 0.31 - CGFloat(verticalMotion) * 0.8
-                        ),
-                        startRadius: 0,
-                        endRadius: 165 + CGFloat(high) * 53
-                    )
+                if let ditherTile = Self.ditherTile {
+                    Image(decorative: ditherTile, scale: displayScale)
+                        .resizable(resizingMode: .tile)
+                        .interpolation(.none)
+                        .opacity(0.028)
+                        .blendMode(.overlay)
                 }
             }
-            .overlay(Color.black.opacity(0.28))
-            .clipped()
+            .drawingGroup(opaque: true, colorMode: .extendedLinear)
             .allowsHitTesting(false)
         }
-        .onChange(of: effectiveSpeed) { previousSpeed, _ in
-            let now = Date()
-            phaseAtOrigin += max(now.timeIntervalSince(phaseOrigin), 0) * previousSpeed
-            phaseOrigin = now
-        }
-        .onChange(of: activeLevels, initial: true) { _, levels in
+        .onChange(of: levels) { _, levels in
+            guard isAnimating, flowClock.isRunning else { return }
             let now = Date()
             lowPulse.update(levels.low, at: now)
             midPulse.update(levels.mid, at: now)
             highPulse.update(levels.high, at: now)
         }
-        .onChange(of: isAnimating) { _, animating in
-            if !animating {
-                lowPulse = PulseTransition()
-                midPulse = PulseTransition()
-                highPulse = PulseTransition()
+        .onChange(of: isAnimating, initial: true) { _, animating in
+            let now = Date()
+            flowClock.setRunning(animating, at: now)
+            if animating {
+                settleUntil = nil
+                pauseShade.move(to: 0, at: now, duration: 0.38)
+                lowPulse.update(levels.low, at: now)
+                midPulse.update(levels.mid, at: now)
+                highPulse.update(levels.high, at: now)
+            } else {
+                let duration = 0.8
+                pauseShade.move(to: 0.035, at: now, duration: duration)
+                lowPulse.settle(at: now, duration: duration)
+                midPulse.settle(at: now, duration: duration)
+                highPulse.settle(at: now, duration: duration)
+                settleUntil = now.addingTimeInterval(duration)
             }
+        }
+        .task(id: settleUntil) {
+            guard let deadline = settleUntil else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+                guard settleUntil == deadline else { return }
+                settleUntil = nil
+            } catch {
+                return
+            }
+        }
+    }
+
+    // A fixed tile sampled at device-pixel scale keeps the noise still as the colors move.
+    private static let ditherTile: CGImage? = {
+        let side = 128
+        var seed: UInt32 = 42
+        let pixels = (0 ..< side * side).map { _ -> UInt8 in
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            return seed >> 31 == 0 ? 0 : 255
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bitsPerPixel: 8,
+            bytesPerRow: side,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
+    }()
+
+    private struct FlowClock {
+        private var elapsed = 0.0
+        private var startedAt: Date?
+
+        var isRunning: Bool { startedAt != nil }
+
+        func phase(at date: Date) -> Double {
+            guard let startedAt else { return elapsed }
+            return elapsed + max(date.timeIntervalSince(startedAt), 0)
+        }
+
+        mutating func setRunning(_ running: Bool, at date: Date) {
+            elapsed = phase(at: date)
+            startedAt = running ? date : nil
         }
     }
 
@@ -573,10 +590,18 @@ private struct ListenVideoDynamicBackground: View, Animatable {
         mutating func update(_ level: Float, at date: Date) {
             let next = min(pow(max(Double(level), 0), 0.75), 1)
             guard next != target else { return }
+            move(to: next, at: date, duration: next > value(at: date) ? 0.04 : 0.24)
+        }
+
+        mutating func settle(at date: Date, duration: Double) {
+            move(to: value(at: date) * 0.72, at: date, duration: duration)
+        }
+
+        mutating func move(to next: Double, at date: Date, duration: Double) {
             from = value(at: date)
             start = date
             target = next
-            duration = next > from ? 0.04 : 0.24
+            self.duration = duration
         }
 
         func value(at date: Date) -> Double {
@@ -586,38 +611,55 @@ private struct ListenVideoDynamicBackground: View, Animatable {
     }
 
     private struct BackgroundColors {
-        let mesh: [Color]
-        let glow: Color
-        let lowGlow: Color
-        let mid: Color
-        let flash: Color
-        let glowOpacity: Double
+        let palette: AmbientPalette
+        let contrastBoost: Double
 
         init(palette: AmbientPalette) {
+            self.palette = palette
             let source = [palette.topLeading, palette.topTrailing, palette.bottomLeading, palette.bottomTrailing]
-            let luminances = source.map(Self.luminance)
-            let lumaSpread = (luminances.max() ?? 0) - (luminances.min() ?? 0)
+            let lumaSpread = Self.spread(source.map(Self.luminance))
             let channelSpread = max(
                 Self.spread(source.map(\.red)),
                 Self.spread(source.map(\.green)),
                 Self.spread(source.map(\.blue))
             )
-            let contrastBoost = max(1 - max(lumaSpread, channelSpread * 0.65) / 0.26, 0)
-            let base = zip(source, luminances).map { Self.shade($0, brightness: 0.16 + $1 * 0.38) }
-            let bright = Self.shade(
-                palette.topTrailing, brightness: 0.48 + luminances[1] * 0.19 + contrastBoost * 0.14
-            )
-            let meshShadow = Self.shade(
-                palette.bottomLeading, brightness: 0.11 + luminances[2] * 0.20 - contrastBoost * 0.06
-            )
-            let glowSource = source[luminances.firstIndex(of: luminances.max() ?? 0) ?? 1]
+            contrastBoost = max(1 - max(lumaSpread, channelSpread * 0.65) / 0.26, 0)
+        }
 
-            mesh = [base[0], bright, base[1], meshShadow, bright, base[1], base[2], base[0], base[3]]
-            glow = Self.shade(glowSource, brightness: 0.73)
-            lowGlow = Self.shade(palette.bottomLeading, brightness: 0.48)
-            mid = Self.shade(palette.topTrailing, brightness: 0.76)
-            flash = Self.shade(palette.topLeading, brightness: 0.93)
-            glowOpacity = 0.11 + contrastBoost * 0.14
+        func mesh(points: [SIMD2<Float>], phase: Double, low: Double, mid: Double, high: Double) -> [Color] {
+            let centerX = 0.5 + sin(phase * 0.39) * 0.15
+            let centerY = 0.5 + sin(phase * 0.31) * 0.12
+
+            return points.map { point in
+                let x = Double(point.x) - centerX
+                let y = Double(point.y) - centerY
+                // Bend the palette around a drifting center. Each vertex samples the
+                // resulting flow, so a single cover color can cross the entire mesh.
+                let angle = phase * 0.51 + hypot(x, y) * 1.6 + sin(phase * 0.57 + y * 4) * 0.38
+                let u = Self.smooth(0.5 + x * cos(angle) - y * sin(angle))
+                let v = Self.smooth(0.5 + x * sin(angle) + y * cos(angle))
+                let top = Self.mix(palette.topLeading, palette.topTrailing, fraction: u)
+                let bottom = Self.mix(palette.bottomLeading, palette.bottomTrailing, fraction: u)
+                let tint = Self.mix(top, bottom, fraction: v)
+
+                let base = 0.27 + Self.luminance(tint) * 0.29
+                let light = base + (u * 0.35 + (1 - v) * 0.65) * (0.12 + contrastBoost * 0.08)
+                let pulse = low * v * 0.33 + mid * u * 0.34 + high * (1 - v) * 0.46
+                return Self.shade(tint, brightness: light + (0.84 - light) * pulse)
+            }
+        }
+
+        private static func smooth(_ value: Double) -> Double {
+            let t = min(max(value, 0), 1)
+            return t * t * (3 - 2 * t)
+        }
+
+        private static func mix(_ start: AmbientColor, _ end: AmbientColor, fraction: Double) -> AmbientColor {
+            AmbientColor(
+                red: start.red + (end.red - start.red) * fraction,
+                green: start.green + (end.green - start.green) * fraction,
+                blue: start.blue + (end.blue - start.blue) * fraction
+            )
         }
 
         private static func luminance(_ color: AmbientColor) -> Double {
@@ -630,12 +672,13 @@ private struct ListenVideoDynamicBackground: View, Animatable {
 
         private static func shade(_ color: AmbientColor, brightness: Double) -> Color {
             let current = luminance(color)
+            let peak = max(color.red, color.green, color.blue)
+            let chromaScale = min(
+                (1 - brightness) / max(peak - current, 0.001),
+                brightness / max(current, 0.001)
+            )
             func adjusted(_ component: Double) -> Double {
-                if brightness < current {
-                    return component * brightness / current
-                }
-                guard current < 1 else { return component }
-                return component + (1 - component) * (brightness - current) / (1 - current)
+                brightness + (component - current) * chromaScale
             }
             return Color(.sRGB, red: adjusted(color.red), green: adjusted(color.green), blue: adjusted(color.blue))
         }
