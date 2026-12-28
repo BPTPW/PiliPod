@@ -51,9 +51,12 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
     private(set) var wantsPlayback = false
     private(set) var failedPlaybackTime: TimeInterval?
     private var pendingSeekTime: TimeInterval?
+    private var mixGain: Float = 1
+    private var smartMixBufferDuration: TimeInterval?
     private var activeSeekID: UUID?
     private var lastAccessLogBytes: Int64 = 0
     private var lastAccessLogSampleUptime: TimeInterval?
+    private var lastAccessLogUpdateUptime: TimeInterval?
     private var accessLogSpeedBytesPerSecond: Double = 0
     private var ambientVideoOutput: AVPlayerItemVideoOutput?
     private var lastAmbientSampleUptime: TimeInterval = 0
@@ -198,6 +201,15 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         publish()
     }
 
+    var playbackClockPosition: TimeInterval { player.currentTime().seconds }
+
+    func setVolume(_ volume: Float) {
+        let gain = min(max(volume, 0), 1)
+        guard gain != mixGain else { return }
+        mixGain = gain
+        player.volume = gain
+    }
+
     @MainActor
     func setListenVideoModeActive(_ active: Bool, resumingStartup: PlaybackStartupDiagnostics?) {
         guard !isLivePlayback, isListenVideoModeActive != active else { return }
@@ -205,7 +217,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         configureBackgroundPlayback(allowsPlayback: playbackSettings.allowsBackgroundPlayback)
         if active { stopPictureInPicture() }
         guard let activeStream else { return }
-        let position = pendingSeekTime ?? failedPlaybackTime ?? snapshot.currentTime
+        let playhead = playbackClockPosition
+        let position = pendingSeekTime ?? failedPlaybackTime ??
+            (playhead.isFinite && playhead >= 0 ? playhead : snapshot.currentTime)
         prepareDASH(
             stream: activeStream,
             initialSeekTime: position,
@@ -224,6 +238,71 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             detachAmbientVideoOutput()
             lastAmbientSampleUptime = 0
         }
+    }
+
+    @MainActor
+    func prepareSmartMix(stream: DashStream, plan: SmartMixPlan) async throws {
+        setVolume(0)
+        playbackRate = plan.playbackRate
+        let position = plan.incomingStart
+        prepareDASH(
+            stream: stream, initialSeekTime: position, shouldPlay: false,
+            switchingMode: true, startup: nil
+        )
+        smartMixBufferDuration = min((plan.duration + 3) * playbackRate, 60)
+        let request = generation
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(12))
+        while generation == request, clock.now < deadline {
+            try Task.checkCancellation()
+            if player.status == .readyToPlay, player.currentItem?.status == .readyToPlay,
+               !isSwitchingDASHItem, pendingSeekTime == nil {
+                guard abs(playbackClockPosition - position) < 0.12 else {
+                    throw PlaybackError.preparationFailed
+                }
+                let player = player
+                let ready = await withTaskCancellationHandler {
+                    await player.preroll(atRate: Float(playbackRate))
+                } onCancel: {
+                    player.cancelPendingPrerolls()
+                }
+                try Task.checkCancellation()
+                guard ready else { throw PlaybackError.preparationFailed }
+                guard generation == request else { throw CancellationError() }
+                return
+            }
+            if errorMessage != nil || failedPlaybackTime != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw PlaybackError.preparationFailed
+    }
+
+    func startSmartMix(at hostTime: CMTime) -> Bool {
+        guard let item = player.currentItem, item.status == .readyToPlay,
+              !item.isPlaybackBufferEmpty, pendingSeekTime == nil else { return false }
+        // A high end time in a disjoint loaded range says nothing about the seek point.
+        let position = playbackClockPosition
+        guard position.isFinite else { return false }
+        let ranges = item.loadedTimeRanges.map(\.timeRangeValue).sorted { $0.start < $1.start }
+        var end = position
+        for range in ranges {
+            guard range.start.seconds <= end + 0.03 else { break }
+            end = max(end, range.end.seconds)
+        }
+        let remaining = item.duration.seconds - position
+        let minimum = min(2 * playbackRate, remaining.isFinite ? remaining : .infinity)
+        guard minimum > 0, end >= position + minimum - 0.03 ||
+            (ranges.isEmpty && item.isPlaybackLikelyToKeepUp) else { return false }
+        wantsPlayback = true
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.setRate(Float(playbackRate), time: .invalid, atHostTime: hostTime)
+        publish()
+        return true
+    }
+
+    func finishSmartMix() {
+        smartMixBufferDuration = nil
+        if let item = player.currentItem { applyBufferPreference(to: item) }
     }
 
     @MainActor
@@ -323,7 +402,7 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
             startup?.failed = true
             self.fail(lastError ?? PlaybackError.preparationFailed)
         }
-        if switchingMode { publish() }
+        if isSwitchingDASHItem { publish() }
     }
 
     @MainActor
@@ -397,7 +476,13 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         publish()
     }
 
-    func pause() { wantsPlayback = false; player.pause(); publish() }
+    func pause() {
+        wantsPlayback = false
+        player.pause()
+        player.automaticallyWaitsToMinimizeStalling = true
+        publish()
+    }
+
     func stop() {
         failedPlaybackTime = nil
         pendingSeekTime = nil
@@ -448,6 +533,16 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
                         self.applyPendingSeekAndPlayback()
                     } else {
                         self.publish()
+                    }
+                }
+            },
+            item.observe(\.isPlaybackBufferEmpty, options: [.new]) { [weak self] item, _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.player.currentItem === item, item.isPlaybackBufferEmpty,
+                          self.wantsPlayback, !self.player.automaticallyWaitsToMinimizeStalling else { return }
+                    self.player.automaticallyWaitsToMinimizeStalling = true
+                    if self.player.rate == 0 {
+                        self.player.rate = Float(self.playbackRate)
                     }
                 }
             },
@@ -669,17 +764,22 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         lastAccessLogBytes = 0
         lastAccessLogSampleUptime = nil
         accessLogSpeedBytesPerSecond = 0
+        lastAccessLogUpdateUptime = nil
     }
 
     /// AVPlayer does not expose a direct download-speed property. Its access
     /// log contains cumulative transferred bytes and per-request bitrate data,
     /// which we sample whenever the loading UI snapshot is published.
     private func updateAccessLogSpeed(for item: AVPlayerItem) -> Double {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastAccessLogUpdateUptime, now - lastAccessLogUpdateUptime < 0.25 {
+            return accessLogSpeedBytesPerSecond
+        }
+        self.lastAccessLogUpdateUptime = now
         guard let events = item.accessLog()?.events, !events.isEmpty else {
             return accessLogSpeedBytesPerSecond
         }
 
-        let now = ProcessInfo.processInfo.systemUptime
         let totalBytes = events.reduce(Int64(0)) { total, event in
             total + max(event.numberOfBytesTransferred, 0)
         }
@@ -735,9 +835,11 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
         endObserver = nil
         detachAmbientVideoOutput()
         detachListenVideoAudioOutput()
+        smartMixBufferDuration = nil
         isSwitchingDASHItem = false
         activeSeekID = nil
         player.replaceCurrentItem(with: nil)
+        player.automaticallyWaitsToMinimizeStalling = true
         resetAccessLogSpeedTracking()
         bridge?.stop(); bridge = nil
     }
@@ -818,7 +920,9 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     private func sampleListenVideoAudio(at time: TimeInterval) {
         guard #available(iOS 27.0, *),
-              !isSwitchingDASHItem, activeSeekID == nil, player.timeControlStatus == .playing,
+              // A muted original player still drives the background during tail processing.
+              mixGain > 0 || smartMixBufferDuration == nil, !isSwitchingDASHItem, activeSeekID == nil,
+              player.timeControlStatus == .playing,
               time.isFinite, time >= 0, listenVideoAudioTask == nil,
               let output = listenVideoAudioOutput as? AVPlayerItemSampleBufferOutput,
               let analyzer = listenVideoAudioAnalyzer
@@ -925,10 +1029,14 @@ final class AVPlayerSession: NSObject, AVPictureInPictureControllerDelegate {
 
     private func applyBufferPreference(to item: AVPlayerItem) {
         let duration = item.duration.seconds
-        item.preferredForwardBufferDuration = preferredForwardBufferDuration(
+        let preference = preferredForwardBufferDuration(
             for: playbackSettings.bufferSize,
             mediaDuration: duration.isFinite && duration > 0 ? duration : nil
         )
+        let target = max(preference, smartMixBufferDuration ?? 0)
+        if target != item.preferredForwardBufferDuration {
+            item.preferredForwardBufferDuration = target
+        }
     }
 
     /// This is advisory: AVFoundation may shorten the buffer under memory pressure.

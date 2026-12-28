@@ -52,6 +52,7 @@ struct VideoDetailPlayerSurfaceView: View {
     let onBack: () -> Void
     let onShowDanmakuSettingsSheet: () -> Void
     let onShowListenVideo: () -> Void
+    let onShowAudioAnalysis: () -> Void
     let onShowSponsorSegments: () -> Void
     let onShowSponsorSubmit: () -> Void
     let onCacheVideo: () -> Void
@@ -429,6 +430,7 @@ struct VideoDetailPlayerSurfaceView: View {
                 }
             },
             onShowListenVideo: onShowListenVideo,
+            onShowAudioAnalysis: onShowAudioAnalysis,
             onShowSponsorSegments: onShowSponsorSegments,
             onShowSponsorSubmit: onShowSponsorSubmit,
             isFullscreen: isFullscreen,
@@ -1054,7 +1056,7 @@ struct VideoDetailPlayerSurfaceView: View {
                     showsSponsorButton: true, showsSponsorInfoButton: true, videoShotMetadata: nil,
                     manualSkipTitle: nil, previewDraftInfo: nil, currentVideoDurationFallback: 620,
                     onBack: { isFullscreen = false }, onShowDanmakuSettingsSheet: {},
-                    onShowListenVideo: {},
+                    onShowListenVideo: {}, onShowAudioAnalysis: {},
                     onShowSponsorSegments: {}, onShowSponsorSubmit: {}, onCacheVideo: {},
                     onReloadVideo: {},
                     onStartPictureInPicture: {}, onSelectQuality: { _ in },

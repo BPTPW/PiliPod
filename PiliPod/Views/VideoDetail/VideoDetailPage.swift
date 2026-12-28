@@ -175,6 +175,18 @@ struct VideoDetailPage: View {
     @State private var isCommentComposerPresented = false
     @State private var playlistLoadID = UUID()
     @State private var videoLoadTask: Task<Void, Never>?
+    @State private var smartMixAnalysisTask: Task<Void, Never>?
+    @State private var smartMix = SmartMixEngine()
+    @State private var smartMixPreparationID: String?
+    @State private var preparedMix: PreparedMix?
+
+    private struct PreparedMix {
+        let plan: SmartMixPlan
+        let next: AudioAnalysisRecord
+        let pages: [VideoPageListItem]
+        let stream: DashStream
+        let target: VideoPlaybackPlaylist.Target
+    }
     @State private var pageSwitchTask: Task<Void, Never>?
     @State private var waitingForPlaylist = false
     @State private var isVideoDetailExpanded = false
@@ -189,6 +201,7 @@ struct VideoDetailPage: View {
     @State private var isDanmakuEnabled = DanmakuConfigStore.load().isEnabled
     @State private var isDanmakuSettingsPresented = false
     @State private var isListenVideoPresented = false
+    @State private var audioAnalysis: AudioAnalysisViewModel?
     @State private var isDanmakuListPresented = false
     @State private var selectedSubtitleID: String?
     @State private var danmakuListBlockLevel = DanmakuConfigStore.load().blockLevel
@@ -359,6 +372,11 @@ struct VideoDetailPage: View {
     }
 
     private func adjacentTrack(_ direction: VideoPlaybackPlaylist.Direction) -> VideoPlaybackPlaylist.Target? {
+        if !isClosing, smartMix.showsIncoming, let preparedMix {
+            return playlist.adjacent(
+                direction, bvid: preparedMix.next.bvid, cid: preparedMix.next.cid, pages: preparedMix.pages
+            )
+        }
         guard !isClosing, !currentPlayback.isSwitchingPage,
               viewModel.dashStream != nil || viewModel.error != nil else { return nil }
         return playlist.adjacent(
@@ -498,6 +516,7 @@ struct VideoDetailPage: View {
                                     isListenVideoPresented = true
                                 }
                             },
+                            onShowAudioAnalysis: openAudioAnalysis,
                             onShowSponsorSegments: {
                                 showsSponsorList.toggle()
                             },
@@ -547,6 +566,7 @@ struct VideoDetailPage: View {
                             },
                             onPlaybackTick: { currentTime in
                                 handleSponsorSegmentPlayback(currentTime: currentTime, player: player)
+                                if player.smartMixEnabled { scheduleSmartMixPreparation() }
                             },
                             onPreloadDanmakuBoundary: { currentTime in
                                 #if DEBUG
@@ -738,15 +758,21 @@ struct VideoDetailPage: View {
                                     artist: model.videoDetail?.owner.name ?? video.uploader,
                                     segments: progressSegments,
                                     onDismiss: { isListenVideoPresented = false },
-                                    onTogglePlayPause: { togglePlayback(player: player) },
+                                    onTogglePlayPause: { togglePlayback(player: smartMix.displayedPlayer ?? player) },
                                     onSeek: { seekPlayback(to: $0, player: player) },
                                     onPreviousTrack: previousTrackAction,
                                     onNextTrack: nextTrackAction,
-                                    trackCID: model.cid
+                                    trackCID: model.cid,
+                                    isSmartMixing: smartMix.isOverlapping,
+                                    incomingTrack: smartMix.showsIncoming ? preparedMix?.next : nil,
+                                    smartMix: smartMix
                                 )
                             }
                         }
                     }
+                }
+                .sheet(item: $audioAnalysis) { model in
+                    AudioAnalysisPage(model: model)
                 }
                 .sheet(isPresented: afterPlaylistDismisses($isFavoriteSheetPresented, hidden: false), onDismiss: otherSheetDidDismiss) {
                     FavoriteFolderSheet(
@@ -968,6 +994,7 @@ struct VideoDetailPage: View {
         .onReceive(NotificationCenter.default.publisher(for: .audioVideoSettingsDidChange)) { notification in
             if let settings = notification.object as? AudioVideoSettings {
                 progressBarStyle = settings.videoProgressBarStyle
+                if !settings.smartMixEnabled { cancelSmartMix() }
             }
         }
         .onChange(of: sponsorBlockSettings) { _, newValue in
@@ -987,13 +1014,20 @@ struct VideoDetailPage: View {
             }
         }
         .onChange(of: isListenVideoPresented) { _, isPresented in
-            viewModel.player?.setListenVideoModeActive(isPresented)
             if isPresented {
+                viewModel.player?.setListenVideoModeActive(true)
                 viewModel.player?.stopPictureInPicture()
+            } else if let player = viewModel.player {
+                // A page handoff can still be pending, so switch the displayed
+                // session directly rather than reading the model's old player.
+                transportPlayer(player).setListenVideoModeActive(false)
+            } else {
+                cancelSmartMix()
             }
             syncSystemMediaControl(reason: isPresented ? "listen-video-opened" : "listen-video-closed")
         }
         .onChange(of: viewModel.cid) { _, _ in
+            audioAnalysis = nil
             // A new page can expose a different subtitle set; always begin
             // with subtitles disabled rather than carrying a stale selection.
             selectedSubtitleID = nil
@@ -1026,6 +1060,9 @@ struct VideoDetailPage: View {
                 toastMessage = error.localizedDescription
             }
         }
+        .onChange(of: model.player?.isBuffering) { _, isBuffering in
+            if isBuffering == true, smartMix.isActive, !smartMix.showsIncoming { cancelSmartMix() }
+        }
         .onDisappear {
             isPlaybackPageVisible = false
             waitingForPlaylist = false
@@ -1033,6 +1070,7 @@ struct VideoDetailPage: View {
             videoLoadTask = nil
             pageSwitchTask?.cancel()
             pageSwitchTask = nil
+            cancelSmartMix()
             currentPlayback.isSwitchingPage = false
             if let player = model.player {
                 player.onPlaybackEnded = nil
@@ -1111,10 +1149,14 @@ struct VideoDetailPage: View {
                 handleDeviceOrientationChange()
             }
             .onChange(of: viewModel.selectedPlaybackRate) { _, _ in
+                cancelSmartMix()
                 syncSystemMediaControl(reason: "playback-rate-changed")
             }
             .onChange(of: currentTrackTitle) { _, _ in
                 syncSystemMediaControl(reason: "title-changed")
+            }
+            .onChange(of: smartMix.showsIncoming) { _, _ in
+                syncSystemMediaControl(reason: "mix-track-changed")
             }
             .onChange(of: previousTrackAction != nil) { _, _ in
                 syncSystemMediaControl(reason: "previous-track-availability-changed")
@@ -1541,6 +1583,7 @@ struct VideoDetailPage: View {
     }
 
     private func handleSponsorSegmentPlayback(currentTime: TimeInterval, player: PlaybackSession) {
+        guard !smartMix.isActive else { return }
         if let previewDraftSegment {
             if previewDraftSegment.actionType == .skip,
                currentTime >= previewDraftSegment.start,
@@ -1759,7 +1802,23 @@ struct VideoDetailPage: View {
 
     private func playAdjacentTrack(_ direction: VideoPlaybackPlaylist.Direction) {
         guard let target = adjacentTrack(direction) else { return }
+        let displayedTarget = smartMix.showsIncoming ? preparedMix?.target : nil
+        if displayedTarget != nil { viewModel.player?.pause() }
+        cancelSmartMix()
         waitingForPlaylist = false
+        if displayedTarget != nil {
+            // The original player is still on the previous track. Selecting it
+            // again must restart it instead of resuming the nearly finished tail.
+            if direction == .previous, let player = viewModel.player {
+                seekPlayback(to: 0, player: player)
+                resumePlayback(player: player)
+                return
+            }
+            if case .page(let page) = target, case .video(let item, _) = displayedTarget {
+                playPlaylistVideo(item, fromEnd: false, selectedCID: page.cid)
+                return
+            }
+        }
         switch target {
         case .page(let page):
             switchVideoPage(to: page, shouldPlay: true)
@@ -1772,6 +1831,7 @@ struct VideoDetailPage: View {
         guard !isClosing, !currentPlayback.isSwitchingPage,
               selectedRelatedVideo == nil, selectedUserSpaceRoute == nil else { return }
 
+        guard !smartMix.isActive else { return }
         if nextTrackAction != nil {
             playAdjacentTrack(.next)
         } else if playlist.nextPage != nil, playlist.loadError == nil {
@@ -1784,8 +1844,13 @@ struct VideoDetailPage: View {
 #endif
     }
 
-    private func playPlaylistVideo(_ item: VideoItem, fromEnd: Bool) {
+    private func playPlaylistVideo(
+        _ item: VideoItem, fromEnd: Bool, handoff: SmartMixHandoff? = nil, selectedCID: Int? = nil
+    ) {
         guard item.bvid != video.bvid, !isClosing, !currentPlayback.isSwitchingPage else { return }
+        let incoming = handoff?.adopt()
+        let adoptedHandoff = incoming == nil ? nil : handoff
+        if incoming == nil { cancelSmartMix() }
         waitingForPlaylist = false
         if let player = viewModel.player {
             player.onPlaybackEnded = nil
@@ -1796,8 +1861,13 @@ struct VideoDetailPage: View {
         }
 
         let next = VideoDetailViewModel(
-            bvid: item.bvid, title: item.title, cover: item.cover
+            bvid: item.bvid, cid: adoptedHandoff?.cid ?? selectedCID ?? 0, title: item.title, cover: item.cover
         )
+        if let incoming, let adoptedHandoff {
+            next.player = incoming
+            next.dashStream = adoptedHandoff.stream
+            next.videoPages = preparedMix?.pages ?? []
+        }
         next.selectedPlaybackRate = viewModel.selectedPlaybackRate
         if isListenVideoPresented {
             next.player?.setListenVideoModeActive(true)
@@ -1808,7 +1878,8 @@ struct VideoDetailPage: View {
         }
         audioSessionManager.activate()
 #endif
-        let position: VideoDetailViewModel.StartPosition = fromEnd ? .lastPage : .firstPage
+        let position: VideoDetailViewModel.StartPosition = selectedCID != nil ? .selectedPage :
+            (fromEnd ? .lastPage : .firstPage)
         startPosition = position
         currentPlayback.video = item
         currentPlayback.model = next
@@ -1836,7 +1907,7 @@ struct VideoDetailPage: View {
 #endif
         videoLoadTask?.cancel()
         videoLoadTask = Task { @MainActor in
-            await loadCurrentVideo(next, from: position)
+            await loadCurrentVideo(next, from: position, handoff: adoptedHandoff)
             if !Task.isCancelled, next === viewModel {
                 videoLoadTask = nil
             }
@@ -1911,24 +1982,17 @@ struct VideoDetailPage: View {
 
     private func loadCurrentVideo(
         _ model: VideoDetailViewModel,
-        from position: VideoDetailViewModel.StartPosition
+        from position: VideoDetailViewModel.StartPosition, handoff: SmartMixHandoff? = nil
     ) async {
         guard !Task.isCancelled, !isClosing, model === viewModel else { return }
 #if canImport(UIKit)
         configureAudioSessionHandlers()
-        model.player?.onPlaybackStartedOrFailed = { [weak model] in
-            guard let model, model === viewModel, !isClosing else { return }
-            syncSystemMediaControl(reason: "player-started-or-failed")
-        }
 #endif
         model.player?.setListenVideoModeActive(isListenVideoPresented)
-        model.player?.onPlaybackEnded = { [weak model] in
-            guard let model, model === viewModel, let player = model.player else { return }
-            handlePlaybackEnded(player: player)
-        }
+        configurePlayerCallbacks(for: model)
         await model.loadVideoData(
             preload: position == .resumeHistory ? preload : nil,
-            startPosition: position
+            startPosition: position, handoff: handoff
         )
         guard !Task.isCancelled, !isClosing, model === viewModel else { return }
         refreshCachedIntroDescription()
@@ -1944,11 +2008,14 @@ struct VideoDetailPage: View {
         }
     }
 
-    private func switchVideoPage(to page: VideoPageListItem, shouldPlay: Bool? = nil) {
+    private func switchVideoPage(
+        to page: VideoPageListItem, shouldPlay: Bool? = nil, handoff: SmartMixHandoff? = nil
+    ) {
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             showsVideoPageDrawer = false
         }
         guard page.cid != viewModel.cid, !currentPlayback.isSwitchingPage, !isClosing else { return }
+        if handoff == nil { cancelSmartMix() }
         let model = viewModel
         waitingForPlaylist = false
         currentPlayback.isSwitchingPage = true
@@ -1956,11 +2023,13 @@ struct VideoDetailPage: View {
         syncSystemMediaControl(reason: "video-page-changing")
 #endif
         pageSwitchTask = Task { @MainActor in
-            await model.switchToPage(page, shouldPlay: shouldPlay)
+            await model.switchToPage(page, shouldPlay: shouldPlay, handoff: handoff)
             guard !Task.isCancelled, model === viewModel else { return }
             pageSwitchTask = nil
             currentPlayback.isSwitchingPage = false
             if model.cid == page.cid {
+                configurePlayerCallbacks(for: model)
+                if smartMix.isActive { cancelSmartMix() }
                 skippedSponsorSegmentIDs = []
                 hiddenManualSponsorSegmentIDs = []
                 manualSkipSegment = nil
@@ -1968,11 +2037,23 @@ struct VideoDetailPage: View {
                 refreshCachedIntroDescription()
                 model.startHistoryReporting()
             } else if let error = model.error {
+                if handoff != nil { cancelSmartMix() }
                 toastMessage = error
             }
 #if canImport(UIKit)
             syncSystemMediaControl(reason: "video-page-changed")
 #endif
+        }
+    }
+
+    private func configurePlayerCallbacks(for model: VideoDetailViewModel) {
+        model.player?.onPlaybackStartedOrFailed = { [weak model] in
+            guard let model, model === viewModel, !isClosing else { return }
+            syncSystemMediaControl(reason: "player-started-or-failed")
+        }
+        model.player?.onPlaybackEnded = { [weak model] in
+            guard let model, model === viewModel, let player = model.player else { return }
+            handlePlaybackEnded(player: player)
         }
     }
 
@@ -2069,6 +2150,186 @@ struct VideoDetailPage: View {
     }
 
 #if canImport(UIKit)
+    private func openAudioAnalysis() {
+        guard let stream = viewModel.dashStream, let player = viewModel.player else { return }
+        let localAudioURL: URL?
+        if stream.audioURL.isFileURL {
+            localAudioURL = stream.audioURL
+        } else if let record = AudioAnalysisStore.record(bvid: video.bvid, cid: viewModel.cid),
+                  let cachedURL = AudioAnalysisStore.audioURL(for: record) {
+            localAudioURL = cachedURL
+        } else if viewModel.cid > 0,
+                  let cachedStream = OfflineCacheStorage.loadPlayableAsset(
+                    bvid: viewModel.bvid, cid: viewModel.cid
+                  )?.stream,
+                  cachedStream.audioCodec == stream.audioCodec,
+                  FileManager.default.isReadableFile(atPath: cachedStream.audioURL.path) {
+            localAudioURL = cachedStream.audioURL
+        } else {
+            localAudioURL = nil
+        }
+        let excluded = viewModel.progressSkipSegments.compactMap { segment -> Range<TimeInterval>? in
+            guard sponsorCategory(for: segment)?.rawValue == "music_offtopic", segment.segment.count >= 2 else {
+                return nil
+            }
+            let start = segment.segment[0]
+            let end = segment.segment[1]
+            guard start.isFinite, end.isFinite, start < end else { return nil }
+            return start..<end
+        }
+        cancelSmartMix()
+        player.pause()
+        player.stopPictureInPicture()
+        syncSystemMediaControl(reason: "audio-analysis-opened")
+        audioAnalysis = AudioAnalysisViewModel(
+            title: viewModel.title.isEmpty ? video.title : viewModel.title,
+            source: localAudioURL,
+            audioRequests: localAudioURL == nil ? player.audioCacheRequests(for: stream) : [],
+            excluded: excluded, bvid: video.bvid, cid: viewModel.cid,
+            artist: viewModel.videoDetail?.owner.name ?? video.uploader, cover: viewModel.cover
+        )
+    }
+
+    private func scheduleSmartMixPreparation() {
+        guard isListenVideoPresented, !smartMix.isActive,
+              let player = viewModel.player, player.smartMixEnabled,
+              player.duration > 0, (0...60).contains(player.duration - player.currentTime),
+              let stream = viewModel.dashStream, viewModel.cid > 0,
+              let target = adjacentTrack(.next) else { return }
+
+        let bvid = video.bvid
+        let cid = viewModel.cid
+        let targetID: String
+        switch target {
+        case .page(let page): targetID = String(page.cid)
+        case .video(let item, _): targetID = item.bvid
+        }
+        let rate = player.playbackRate
+        let preparationID = "\(bvid):\(cid):\(targetID):\(rate)"
+        if smartMixPreparationID != preparationID {
+            cancelSmartMix()
+            smartMixPreparationID = preparationID
+            let title = currentTrackTitle
+            let artist = viewModel.videoDetail?.owner.name ?? video.uploader
+            let cover = viewModel.cover
+            let excluded = viewModel.progressSkipSegments.compactMap { segment -> Range<TimeInterval>? in
+                guard sponsorCategory(for: segment)?.rawValue == "music_offtopic",
+                      segment.segment.count >= 2 else { return nil }
+                let start = segment.segment[0]
+                let end = segment.segment[1]
+                return start.isFinite && end.isFinite && start < end ? start..<end : nil
+            }
+            smartMixAnalysisTask = Task { @MainActor in
+                defer {
+                    if smartMixPreparationID == preparationID { smartMixAnalysisTask = nil }
+                }
+                async let current = try? AudioAnalysisViewModel.prepareRecord(
+                    bvid: bvid, cid: cid, title: title, artist: artist, cover: cover,
+                    stream: stream, excluded: excluded
+                )
+                do {
+                    let nextBVID: String
+                    let nextCID: Int
+                    let nextTitle: String
+                    let nextArtist: String
+                    let nextCover: String
+                    let nextPages: [VideoPageListItem]
+                    switch target {
+                    case .page(let page):
+                        nextPages = viewModel.videoPages.sorted { $0.page < $1.page }
+                        (nextBVID, nextCID, nextTitle, nextArtist, nextCover) =
+                            (bvid, page.cid, page.part.isEmpty ? title : page.part, artist, cover)
+                    case .video(let item, _):
+                        nextBVID = item.bvid
+                        let detail = try await VideoDetailPreload.fetch(
+                            bvid: item.bvid, cid: 0, startup: PlaybackStartupDiagnostics()
+                        ).1
+                        let pages = detail.pages.sorted { $0.page < $1.page }
+                        nextPages = pages.map {
+                            VideoPageListItem(cid: $0.cid, page: $0.page, part: $0.part, duration: $0.duration, firstFrame: nil)
+                        }
+                        nextCID = pages.first?.cid ?? detail.cid
+                        nextTitle = pages.count > 1 ? (pages.first?.part ?? detail.title) : detail.title
+                        nextArtist = detail.owner.name
+                        nextCover = item.cover
+                    }
+                    let nextStream = try await AudioAnalysisViewModel.resolveStream(bvid: nextBVID, cid: nextCID)
+                    async let next = AudioAnalysisViewModel.prepareRecord(
+                        bvid: nextBVID, cid: nextCID, title: nextTitle, artist: nextArtist,
+                        cover: nextCover, stream: nextStream
+                    )
+                    let records = try await (current, next)
+                    guard !Task.isCancelled, smartMixPreparationID == preparationID,
+                          let currentRecord = records.0 else { return }
+                    let plan = try await smartMix.prepare(
+                        outgoing: currentRecord.result, incoming: records.1.result,
+                        tailURL: AudioAnalysisStore.audioURL(for: currentRecord),
+                        playbackRate: rate, stream: nextStream
+                    )
+                    guard !Task.isCancelled, smartMixPreparationID == preparationID else { return }
+                    preparedMix = .init(plan: plan, next: records.1, pages: nextPages, stream: nextStream, target: target)
+                    scheduleSmartMixPreparation()
+                    if let coverURL = URL(string: nextCover) {
+                        _ = await SharedRemoteImageStore.shared.image(for: coverURL)
+                    }
+                } catch {
+                    // A failure on the next track can still leave the current track cached.
+                    _ = await current
+                }
+            }
+            return
+        }
+
+        guard let preparedMix, player.isPlaying, !player.isBuffering else { return }
+        let delay = (preparedMix.plan.outgoingStart - player.playbackClockPosition) / rate
+        // Leave enough lead time for scheduling on the shared audio host clock.
+        guard (0.10...0.55).contains(delay) else { return }
+
+        smartMix.start(after: delay, outgoing: player) {
+            adoptDisplayedTrack(preparedMix)
+        }
+    }
+
+    private func adoptDisplayedTrack(_ mix: PreparedMix) {
+        guard !currentPlayback.isSwitchingPage else { return }
+        let handoff = SmartMixHandoff(
+            cid: mix.next.cid, stream: mix.stream, adopt: { smartMix.takeIncoming() }
+        )
+        switch mix.target {
+        case .page(let page):
+            switchVideoPage(to: page, shouldPlay: true, handoff: handoff)
+        case .video(let item, let fromEnd):
+            playPlaylistVideo(item, fromEnd: fromEnd, handoff: handoff)
+        }
+    }
+
+    private func transportPlayer(_ player: PlaybackSession) -> PlaybackSession {
+        guard let incoming = smartMix.displayedPlayer, let preparedMix else {
+            cancelSmartMix()
+            return player
+        }
+        if !currentPlayback.isSwitchingPage {
+            viewModel.player?.setVolume(0)
+            viewModel.player?.pause()
+            smartMix.finishOverlap()
+            adoptDisplayedTrack(preparedMix)
+        }
+        return incoming
+    }
+
+    private func cancelSmartMix() {
+        if smartMix.isActive, currentPlayback.isSwitchingPage {
+            pageSwitchTask?.cancel()
+            pageSwitchTask = nil
+            currentPlayback.isSwitchingPage = false
+        }
+        smartMixAnalysisTask?.cancel()
+        smartMixAnalysisTask = nil
+        smartMixPreparationID = nil
+        preparedMix = nil
+        smartMix.stop()
+    }
+
     private func togglePlayback(player: PlaybackSession) {
         if player.isPlaying {
             pausePlayback(player: player)
@@ -2079,13 +2340,14 @@ struct VideoDetailPage: View {
 
     private func pausePlayback(player: PlaybackSession) {
         waitingForPlaylist = false
-        player.pause()
+        transportPlayer(player).pause()
         syncSystemMediaControl(reason: "pause")
     }
 
     private func resumePlayback(player: PlaybackSession) {
         waitingForPlaylist = false
-        player.resume()
+        (smartMix.displayedPlayer ?? player).resume()
+        if smartMix.showsIncoming { syncSystemMediaControl(reason: "mix-resume") }
     }
 
     private func seekPlayback(
@@ -2093,7 +2355,7 @@ struct VideoDetailPage: View {
         player: PlaybackSession,
         shouldPreloadDanmaku: Bool = true
     ) {
-        player.seek(to: time)
+        transportPlayer(player).seek(to: time)
         syncSystemMediaControl(reason: "seek")
 
         guard shouldPreloadDanmaku else { return }
@@ -2106,16 +2368,28 @@ struct VideoDetailPage: View {
     private func configureAudioSessionHandlers() {
         audioSessionManager.configureHandlers(
             onPlay: {
+                if let audioAnalysis {
+                    audioAnalysis.resume()
+                    return
+                }
                 guard let player = viewModel.player else { return }
                 resumePlayback(player: player)
             },
             onPause: {
+                if let audioAnalysis {
+                    audioAnalysis.pause()
+                    return
+                }
                 guard let player = viewModel.player else { return }
                 pausePlayback(player: player)
             },
             onSeek: { time in
+                if let audioAnalysis {
+                    audioAnalysis.seek(to: time)
+                    return
+                }
                 guard let player = viewModel.player else { return }
-                let target = clampSeekTime(time, duration: resolvedVideoDuration)
+                let target = clampSeekTime(time, duration: smartMix.displayedPlayer?.duration ?? resolvedVideoDuration)
                 seekPlayback(to: target, player: player)
             },
             onPrevious: { playAdjacentTrack(.previous) },
@@ -2124,10 +2398,11 @@ struct VideoDetailPage: View {
     }
 
     private func syncSystemMediaControl(reason: String = "manual") {
-        let title = currentTrackTitle
-        let artist = viewModel.videoDetail?.owner.name ?? video.uploader
-        let artworkURL = URL(string: viewModel.cover)
-        let player = viewModel.player
+        let displayed = smartMix.showsIncoming ? preparedMix?.next : nil
+        let title = displayed?.title ?? currentTrackTitle
+        let artist = displayed?.artist ?? viewModel.videoDetail?.owner.name ?? video.uploader
+        let artworkURL = URL(string: displayed?.cover ?? viewModel.cover)
+        let player = smartMix.displayedPlayer ?? viewModel.player
         let effectiveSnapshot = player?.uiSnapshot ?? PlayerUIPlaybackSnapshot()
         let duration = effectiveSnapshot.duration > 0 ? effectiveSnapshot.duration : resolvedVideoDuration
         let elapsedTime = player?.currentTime ?? effectiveSnapshot.currentTime
@@ -2362,6 +2637,7 @@ struct VideoDetailPage: View {
         // one state change only.
         guard !isClosing else { return }
         isClosing = true
+        cancelSmartMix()
         if !playlistIsOnScreen { onBack() }
     }
 
@@ -3829,6 +4105,7 @@ private struct MoreActionsMenuView: View, Equatable {
     let onReloadVideo: () -> Void
     let onStartPictureInPicture: () -> Void
     let onShowVideoStreamInfo: () -> Void
+    let onShowAudioAnalysis: () -> Void
 
     static func == (lhs: MoreActionsMenuView, rhs: MoreActionsMenuView) -> Bool {
         true
@@ -3859,6 +4136,13 @@ private struct MoreActionsMenuView: View, Equatable {
             } label: {
                 Image(systemName:"arrow.clockwise")
                 Text("重载视频")
+            }
+
+            Button {
+                onUserInteracted()
+                onShowAudioAnalysis()
+            } label: {
+                Label("音频分析", systemImage: "waveform")
             }
 
             Button {
@@ -3934,6 +4218,7 @@ struct PlayerControlsOverlay: View {
     let videoTitle: String
     let onShowDanmakuSettings: () -> Void
     let onShowListenVideo: () -> Void
+    let onShowAudioAnalysis: () -> Void
     let onShowSponsorSegments: () -> Void
     let onShowSponsorSubmit: () -> Void
     let isFullscreen: Bool
@@ -4105,7 +4390,8 @@ struct PlayerControlsOverlay: View {
                     onCacheVideo: onCacheVideo,
                     onReloadVideo: onReloadVideo,
                     onStartPictureInPicture: onStartPictureInPicture,
-                    onShowVideoStreamInfo: onShowVideoStreamInfo
+                    onShowVideoStreamInfo: onShowVideoStreamInfo,
+                    onShowAudioAnalysis: onShowAudioAnalysis
                 )
                 .equatable()
             }
@@ -4754,6 +5040,7 @@ struct VideoProgressTrack: View {
     var bufferedOpacity: Double = 0.5
     var style: VideoProgressBarStyle = .classic
     var knobOpacity: Double = 1
+    var minimumSegmentWidth: CGFloat? = nil
 
     var body: some View {
         let clampedPlayedProgress = min(max(playedProgress, 0), 1)
@@ -4774,7 +5061,7 @@ struct VideoProgressTrack: View {
                 if seg.end > clampedPlayedProgress{
                     let s = min(max(seg.start, 0), 1)
                     let e = min(max(seg.end, 0), 1)
-                    let segWidth = max(width * (e - s), height)
+                    let segWidth = max(width * (e - s), minimumSegmentWidth ?? height)
                     if e >= s {
                         Rectangle()
                             .fill(seg.color.opacity(seg.opacity))
@@ -4792,7 +5079,7 @@ struct VideoProgressTrack: View {
                 if seg.end <= clampedPlayedProgress{
                     let s = min(max(seg.start, 0), 1)
                     let e = min(max(seg.end, 0), 1)
-                    let segWidth = max(width * (e - s), height)
+                    let segWidth = max(width * (e - s), minimumSegmentWidth ?? height)
                     if e >= s {
                         Rectangle()
                             .fill(seg.color.opacity(seg.opacity))

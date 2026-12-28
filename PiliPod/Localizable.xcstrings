@@ -52,6 +52,22 @@
         }
       }
     },
+    "—" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "—"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "—"
+          }
+        }
+      }
+    },
     "—粉丝  —视频" : {
       "localizations" : {
         "en" : {
@@ -517,6 +533,22 @@
     "Aa" : {
       "shouldTranslate" : false
     },
+    "Beat This! small0 · 分析详情" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beat This! small0 · Analysis Details"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beat This! small0 · 解析の詳細"
+          }
+        }
+      }
+    },
     "BPTPW/PiliPod" : {
       "shouldTranslate" : false
     },
@@ -532,6 +564,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BV番号 / AV番号"
+          }
+        }
+      }
+    },
+    "CASM 小节首拍回退段数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CASM Downbeat Fallbacks"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CASM 小節頭フォールバック区間数"
+          }
+        }
+      }
+    },
+    "CASM 节拍回退段数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CASM Beat Fallbacks"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CASM 拍フォールバック区間数"
           }
         }
       }
@@ -1453,6 +1517,22 @@
         }
       }
     },
+    "主要 BPM" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main BPM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主要 BPM"
+          }
+        }
+      }
+    },
     "举报" : {
       "localizations" : {
         "en" : {
@@ -2218,6 +2298,22 @@
         }
       }
     },
+    "前进 10 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward 10 Seconds"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10秒進む"
+          }
+        }
+      }
+    },
     "加载中…" : {
       "localizations" : {
         "en" : {
@@ -2634,6 +2730,22 @@
         }
       }
     },
+    "后退 10 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back 10 Seconds"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10秒戻る"
+          }
+        }
+      }
+    },
     "否" : {
       "localizations" : {
         "en" : {
@@ -2810,6 +2922,22 @@
         }
       }
     },
+    "头部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭"
+          }
+        }
+      }
+    },
     "字体大小" : {
       "localizations" : {
         "en" : {
@@ -2922,12 +3050,44 @@
         }
       }
     },
+    "完成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
+        }
+      }
+    },
     "官方审查镜像源" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Official Reviewed Mirror"
+          }
+        }
+      }
+    },
+    "实时 BPM" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current BPM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の BPM"
           }
         }
       }
@@ -3182,6 +3342,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ピクチャ・イン・ピクチャ"
+          }
+        }
+      }
+    },
+    "尾部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "末尾"
           }
         }
       }
@@ -3795,6 +3971,54 @@
         }
       }
     },
+    "总时长" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体の長さ"
+          }
+        }
+      }
+    },
+    "总进度" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Timeline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体のタイムライン"
+          }
+        }
+      }
+    },
+    "恢复自动范围" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Automatic Ranges"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動範囲に戻す"
+          }
+        }
+      }
+    },
     "恢复默认" : {
       "localizations" : {
         "en" : {
@@ -4095,6 +4319,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再生中"
+          }
+        }
+      }
+    },
+    "播放位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback Position"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生位置"
           }
         }
       }
@@ -4462,6 +4702,57 @@
         }
       }
     },
+    "无法分析此音频。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to analyze this audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この音声を解析できません。"
+          }
+        }
+      }
+    },
+    "无法播放本地音频。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to play the local audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカル音声を再生できません。"
+          }
+        }
+      }
+    },
+    "无法缓存播放音频。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to cache playback audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生音声をキャッシュできません。"
+          }
+        }
+      }
+    },
     "是" : {
       "localizations" : {
         "en" : {
@@ -4554,6 +4845,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "デバッグ情報を表示"
+          }
+        }
+      }
+    },
+    "智能混音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart Mix"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートミックス"
           }
         }
       }
@@ -4782,6 +5089,22 @@
         }
       }
     },
+    "暂无音乐分析结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Music Analysis Results"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽分析結果がありません"
+          }
+        }
+      }
+    },
     "暂时无法读取账号屏蔽词。" : {
       "localizations" : {
         "en" : {
@@ -4904,6 +5227,23 @@
         }
       }
     },
+    "未知作者" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown creator"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投稿者不明"
+          }
+        }
+      }
+    },
     "未能完成屏蔽词修改，请核对账号词表。" : {
       "localizations" : {
         "en" : {
@@ -5021,6 +5361,22 @@
         }
       }
     },
+    "模型原始 BPM" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raw Model BPM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルの補正前 BPM"
+          }
+        }
+      }
+    },
     "正在加载" : {
       "localizations" : {
         "en" : {
@@ -5069,6 +5425,54 @@
         }
       }
     },
+    "正在定位首尾节拍和小节" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locating intro and outro beats and bars"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭と末尾の拍と小節を特定しています"
+          }
+        }
+      }
+    },
+    "正在打开本地音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening local audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ローカル音声を開いています"
+          }
+        }
+      }
+    },
+    "正在本地识别节拍和小节首拍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detecting beats and downbeats on device"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端末上で拍と小節の頭を検出しています"
+          }
+        }
+      }
+    },
     "正在清理缓存" : {
       "localizations" : {
         "en" : {
@@ -5097,6 +5501,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "キャッシュを集計中"
+          }
+        }
+      }
+    },
+    "正在缓存播放音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caching playback audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生音声をキャッシュしています"
+          }
+        }
+      }
+    },
+    "正在解码音频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoding audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声をデコードしています"
           }
         }
       }
@@ -5139,6 +5575,22 @@
         }
       }
     },
+    "每小节拍数" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beats per Bar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1小節の拍数"
+          }
+        }
+      }
+    },
     "每秒采样频率" : {
       "localizations" : {
         "en" : {
@@ -5167,6 +5619,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アンビエントモード"
+          }
+        }
+      }
+    },
+    "没有可用的播放音频流。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No playback audio stream is available."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生できる音声ストリームがありません。"
           }
         }
       }
@@ -6427,6 +6896,22 @@
         }
       }
     },
+    "移除多余节拍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra Beats Removed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "除去した余分な拍"
+          }
+        }
+      }
+    },
     "稍后再看" : {
       "localizations" : {
         "en" : {
@@ -7014,6 +7499,22 @@
         }
       }
     },
+    "补齐节拍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beats Added"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補った拍"
+          }
+        }
+      }
+    },
     "观看记录" : {
       "localizations" : {
         "en" : {
@@ -7052,6 +7553,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set as Primary"
+          }
+        }
+      }
+    },
+    "设为头部结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Intro End"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭の終了位置に設定"
+          }
+        }
+      }
+    },
+    "设为尾部开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Outro Start"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "末尾の開始位置に設定"
           }
         }
       }
@@ -7578,6 +8111,22 @@
         }
       }
     },
+    "重新分析" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analyze Again"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再解析"
+          }
+        }
+      }
+    },
     "重置" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7734,6 +8283,22 @@
         }
       }
     },
+    "音乐分析结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music Analysis Results"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音楽分析結果"
+          }
+        }
+      }
+    },
     "音视频" : {
       "localizations" : {
         "en" : {
@@ -7779,6 +8344,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音声"
+          }
+        }
+      }
+    },
+    "音频分析" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio Analysis"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声解析"
           }
         }
       }
@@ -7843,6 +8424,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "準備中"
+          }
+        }
+      }
+    },
+    "首尾未检测到稳定节拍。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No steady beat was detected in the intro or outro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冒頭と末尾で安定した拍を検出できませんでした。"
           }
         }
       }

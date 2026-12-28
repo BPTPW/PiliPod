@@ -45,6 +45,7 @@ class VideoDetailViewModel {
         case resumeHistory
         case firstPage
         case lastPage
+        case selectedPage
     }
 
     private(set) var initialStartup: PlaybackStartupDiagnostics?
@@ -183,7 +184,7 @@ class VideoDetailViewModel {
 
     func loadVideoData(
         preload: VideoDetailPreload? = nil,
-        startPosition: StartPosition = .resumeHistory
+        startPosition: StartPosition = .resumeHistory, handoff: SmartMixHandoff? = nil
     ) async {
         guard videoDetail == nil, !isLoading else { return }
         isLoading = true
@@ -199,7 +200,7 @@ class VideoDetailViewModel {
         relatedVideos = []
         relatedIsLoading = false
         relatedError = nil
-        videoPages = []
+        if handoff == nil { videoPages = [] }
         videoPagesIsLoading = false
         ownerFollowerCount = nil
         ownerArchiveCount = nil
@@ -289,6 +290,7 @@ class VideoDetailViewModel {
             case .resumeHistory: playbackCid = currentCID > 0 ? currentCID : detail.cid
             case .firstPage: playbackCid = orderedPages.first?.cid ?? detail.cid
             case .lastPage: playbackCid = orderedPages.last?.cid ?? detail.cid
+            case .selectedPage: playbackCid = currentCID
             }
             let canUsePreferredAsset = startPosition == .resumeHistory || preferredCachedAsset?.item
                 .cid == playbackCid
@@ -440,7 +442,9 @@ class VideoDetailViewModel {
                     self.isPlayingOfflineCache = true
                     self.isLoading = false
 
-                    if let player = self.player {
+                    if handoff?.cid == resolvedPlaybackCID {
+                        self.dashStream = handoff?.stream
+                    } else if let player = self.player {
                         player.play(
                             stream: cachedAsset.stream,
                             initialSeekTime: self.initialSeekTime,
@@ -490,7 +494,9 @@ class VideoDetailViewModel {
                     self.isPlayingOfflineCache = false
                     self.isLoading = false
 
-                    if let player = self.player {
+                    if handoff?.cid == resolvedPlaybackCID {
+                        self.dashStream = handoff?.stream
+                    } else if let player = self.player {
                         player.play(
                             stream: self.dashStream!,
                             initialSeekTime: self.initialSeekTime,
@@ -742,7 +748,7 @@ class VideoDetailViewModel {
     }
 
     @MainActor
-    func switchToPage(_ page: VideoPageListItem, shouldPlay: Bool? = nil) async {
+    func switchToPage(_ page: VideoPageListItem, shouldPlay: Bool? = nil, handoff: SmartMixHandoff? = nil) async {
         guard page.cid > 0, page.cid != cid, !Task.isCancelled else { return }
 
         let resumeAfterSwitch = shouldPlay ?? player?.wantsPlayback ?? true
@@ -784,7 +790,9 @@ class VideoDetailViewModel {
                 isPlayingOfflineCache = true
                 isDolbyEnabled = false
 
-                if let player {
+                if adoptSmartMix(handoff, cid: page.cid) {
+                    dashStream = handoff?.stream
+                } else if let player {
                     player.play(stream: cachedAsset.stream, startup: startup)
                     player.setPlaybackRate(selectedPlaybackRate)
                     if resumeAfterSwitch {
@@ -805,48 +813,58 @@ class VideoDetailViewModel {
                 return
             }
 
-            startup.mark("开始获取播放器信息")
-            let playerInfoResponse = try? await BiliAPI.shared.fetchPlayerWbiV2(
-                bvid: bvid,
-                cid: page.cid
-            )
-            startup.mark("播放进度解析完成")
-            startup.mark("开始获取播放链接")
-            let playUrlResponse = try await BiliAPI.shared.fetchPlayUrl(
-                bvid: bvid,
-                cid: page.cid,
-                startup: startup
-            )
-            let options = DashStreamSelector.qualityOptions(from: playUrlResponse)
-            let availableQualityCodes = options.map(\.code)
-            let fallbackQuality = availableQualityCodes.max()
-            let targetQuality = selectedQualityCode.flatMap { code in
-                availableQualityCodes.contains(code) ? code : nil
-            } ?? fallbackQuality
+            let stream: DashStream
+            if let handoff, handoff.cid == page.cid {
+                // The mixed stream is already playing. A metadata request must not
+                // delay adoption or undo a pause or seek on the new page.
+                stream = handoff.stream
+                playerInfo = nil
+                playUrlData = nil
+                qualityOptions = []
+            } else {
+                startup.mark("开始获取播放器信息")
+                let playerInfoResponse = try? await BiliAPI.shared.fetchPlayerWbiV2(
+                    bvid: bvid,
+                    cid: page.cid
+                )
+                startup.mark("播放进度解析完成")
+                startup.mark("开始获取播放链接")
+                let response = try await BiliAPI.shared.fetchPlayUrl(
+                    bvid: bvid,
+                    cid: page.cid,
+                    startup: startup
+                )
+                let options = DashStreamSelector.qualityOptions(from: response)
+                let availableQualityCodes = options.map(\.code)
+                let fallbackQuality = availableQualityCodes.max()
+                let targetQuality = selectedQualityCode.flatMap { code in
+                    availableQualityCodes.contains(code) ? code : nil
+                } ?? fallbackQuality
 
-            guard let resolvedQuality = targetQuality,
-                  let stream = DashStreamSelector.selectStream(
-                      from: playUrlResponse,
-                      qualityCode: resolvedQuality,
-                      preferredCodec: preferredCodec
-                  )
-            else {
-                throw APIError.noVideoOrAudio
+                guard let resolvedQuality = targetQuality,
+                      let selectedStream = DashStreamSelector.selectStream(
+                          from: response,
+                          qualityCode: resolvedQuality,
+                          preferredCodec: preferredCodec
+                      )
+                else {
+                    throw APIError.noVideoOrAudio
+                }
+                try Task.checkCancellation()
+                playerInfo = playerInfoResponse?.data
+                playUrlData = response
+                qualityOptions = options
+                stream = selectedStream.applying(
+                    dolbyEnabled: playbackSettings.defaultDolbyAudioEnabled && selectedStream.supportsDolby
+                )
             }
-
-            try Task.checkCancellation()
             startup.mark("DASH 流选择完成")
             finishReportingCurrentPage()
             cid = page.cid
-            playerInfo = playerInfoResponse?.data
             initialSeekTime = nil
-            playUrlData = playUrlResponse
-            qualityOptions = options
-            selectedQualityCode = resolvedQuality
-            let useDefaultDolby = AudioVideoSettingsStore.load().defaultDolbyAudioEnabled && stream
-                .supportsDolby
-            isDolbyEnabled = useDefaultDolby
-            dashStream = stream.applying(dolbyEnabled: useDefaultDolby)
+            selectedQualityCode = stream.qualityCode
+            isDolbyEnabled = stream.isDolbyEnabled
+            dashStream = stream
             videoShotMetadata = nil
             danmakuElements = []
             loadedDanmakuSegments = []
@@ -862,8 +880,19 @@ class VideoDetailViewModel {
             error = nil
             isPlayingOfflineCache = false
 
-            if let player {
-                player.play(stream: dashStream!, startup: startup)
+            if adoptSmartMix(handoff, cid: page.cid) {
+                Task { @MainActor [weak self, weak player] in
+                    guard let self, let player else { return }
+                    let info = try? await BiliAPI.shared.fetchPlayerWbiV2(bvid: self.bvid, cid: page.cid)
+                    guard self.cid == page.cid, self.player === player else { return }
+                    self.playerInfo = info?.data
+                    guard let response = try? await BiliAPI.shared.fetchPlayUrl(bvid: self.bvid, cid: page.cid),
+                          self.cid == page.cid, self.player === player else { return }
+                    self.playUrlData = response
+                    self.qualityOptions = DashStreamSelector.qualityOptions(from: response)
+                }
+            } else if let player {
+                player.play(stream: stream, startup: startup)
                 player.setPlaybackRate(selectedPlaybackRate)
                 if resumeAfterSwitch {
                     player.resume()
@@ -888,6 +917,16 @@ class VideoDetailViewModel {
             ErrorLogService.record(error, context: "加载视频播放信息")
             self.error = error.localizedDescription
         }
+    }
+
+    @MainActor
+    private func adoptSmartMix(_ handoff: SmartMixHandoff?, cid: Int) -> Bool {
+        guard let handoff, handoff.cid == cid, let incoming = handoff.adopt() else { return false }
+        player?.onPlaybackEnded = nil
+        player?.onPlaybackStartedOrFailed = nil
+        player?.stop()
+        player = incoming
+        return true
     }
 
     private func finishReportingCurrentPage() {

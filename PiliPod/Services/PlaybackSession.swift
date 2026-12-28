@@ -3,6 +3,7 @@
 //  PiliPod
 //
 
+import CoreMedia
 import Foundation
 import Observation
 import UIKit
@@ -33,6 +34,7 @@ final class PlaybackSession: NSObject {
     private let settings: AudioVideoSettings
     private let avPlayerSession: AVPlayerSession
     private var settingsObserver: NSObjectProtocol?
+    private var lastSnapshotDispatchUptime: TimeInterval = -.infinity
     private var isAmbientModeVisible = false
     @ObservationIgnored var onPlaybackStartedOrFailed: (() -> Void)?
 
@@ -70,22 +72,46 @@ final class PlaybackSession: NSObject {
     private(set) var listenVideoBandLevels = ListenVideoBandLevels()
     private(set) var listenVideoAudioEnergyEnabled: Bool
     private(set) var listenVideoAudioDebugEnabled: Bool
+    private(set) var smartMixEnabled: Bool
     private(set) var listenVideoAudioDiagnostics = ListenVideoAudioDiagnostics()
 
     private let httpHeaders: [String: String]
 
-    override init() {
-        httpHeaders = [
+    private static var playbackHeaders: [String: String] {
+        [
             "Cookie": LoginSession.shared.cookieString,
             "User-Agent": "Mozilla/5.0 BiliIOS/1.0",
             "Referer": "https://www.bilibili.com/",
             "Origin": "https://www.bilibili.com",
         ]
+    }
+
+    func audioCacheRequests(for stream: DashStream) -> [URLRequest] {
+        Self.audioCacheRequests(for: stream, headers: httpHeaders)
+    }
+
+    static func audioCacheRequests(for stream: DashStream, headers: [String: String]? = nil) -> [URLRequest] {
+        let headers = headers ?? playbackHeaders
+        return PlaybackCDNPlanner.deduplicated([stream.audioURL] + stream.audioURLCandidates).compactMap { url in
+            guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
+                return nil
+            }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            for (name, value) in headers {
+                request.setValue(value, forHTTPHeaderField: name)
+            }
+            return request
+        }
+    }
+
+    override init() {
+        httpHeaders = Self.playbackHeaders
         settings = AudioVideoSettingsStore.load()
         isAmbientModeEnabled = settings.ambientModeEnabled
         ambientGradientDuration = settings.ambientGradientSpeed.duration
         listenVideoAudioEnergyEnabled = settings.listenVideoAudioEnergyEnabled
         listenVideoAudioDebugEnabled = settings.listenVideoAudioDebugEnabled
+        smartMixEnabled = settings.smartMixEnabled
         avPlayerSession = AVPlayerSession(headers: httpHeaders, playbackSettings: settings)
         super.init()
 
@@ -94,6 +120,12 @@ final class PlaybackSession: NSObject {
             let started = !self.isPlaying && snapshot.isPlaying
             let playbackError = self.avPlayerSession.errorMessage
             let failed = playbackError != nil && playbackError != self.playbackError
+            let stateChanged = failed || self.wantsPlayback != self.avPlayerSession.wantsPlayback ||
+                snapshot.isPlaying != self.isPlaying ||
+                snapshot.isBuffering != self.isBuffering
+            let now = ProcessInfo.processInfo.systemUptime
+            guard stateChanged || now - self.lastSnapshotDispatchUptime >= 0.10 else { return }
+            self.lastSnapshotDispatchUptime = now
             self.wantsPlayback = self.avPlayerSession.wantsPlayback
             self.currentTime = snapshot.currentTime
             self.duration = snapshot.duration
@@ -114,9 +146,13 @@ final class PlaybackSession: NSObject {
             }
         }
         avPlayerSession
-            .onListenVideoBandLevels = { [weak self] in self?.listenVideoBandLevels = $0 }
+            .onListenVideoBandLevels = { [weak self] levels in
+                guard let self, self.listenVideoBandLevels != levels else { return }
+                self.listenVideoBandLevels = levels
+            }
         avPlayerSession.onListenVideoAudioDiagnostics = { [weak self] diagnostics in
-            guard let self, self.listenVideoAudioDiagnostics != diagnostics else { return }
+            guard let self, self.listenVideoAudioDebugEnabled,
+                  self.listenVideoAudioDiagnostics != diagnostics else { return }
             self.listenVideoAudioDiagnostics = diagnostics
         }
         settingsObserver = NotificationCenter.default.addObserver(
@@ -130,6 +166,7 @@ final class PlaybackSession: NSObject {
             self.ambientGradientDuration = settings.ambientGradientSpeed.duration
             self.listenVideoAudioEnergyEnabled = settings.listenVideoAudioEnergyEnabled
             self.listenVideoAudioDebugEnabled = settings.listenVideoAudioDebugEnabled
+            self.smartMixEnabled = settings.smartMixEnabled
             if !settings.ambientModeEnabled { self.ambientPalette = .fallback }
             self.avPlayerSession.applyPlaybackSettings(settings)
             self.avPlayerSession
@@ -178,6 +215,25 @@ final class PlaybackSession: NSObject {
         )
     }
 
+    var playbackClockPosition: TimeInterval { avPlayerSession.playbackClockPosition }
+
+    func setVolume(_ volume: Float) { avPlayerSession.setVolume(volume) }
+
+    @MainActor
+    func prepareSmartMix(stream: DashStream, plan: SmartMixPlan) async throws {
+        setListenVideoModeActive(true)
+        playbackRate = plan.playbackRate
+        try await avPlayerSession.prepareSmartMix(stream: stream, plan: plan)
+    }
+
+    func startSmartMix(at hostTime: CMTime) -> Bool {
+        avPlayerSession.startSmartMix(at: hostTime)
+    }
+
+    func finishSmartMix() {
+        avPlayerSession.finishSmartMix()
+    }
+
     @MainActor
     func play(
         stream: DashStream,
@@ -187,7 +243,9 @@ final class PlaybackSession: NSObject {
         foregroundID = nil
         let diagnostics = startup ?? PlaybackStartupDiagnostics()
         startupDiagnostics = diagnostics
-        avPlayerSession.play(stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics)
+        avPlayerSession.play(
+            stream: stream, initialSeekTime: initialSeekTime, startup: diagnostics
+        )
     }
 
     @MainActor

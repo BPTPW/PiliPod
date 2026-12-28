@@ -178,6 +178,7 @@ struct AudioVideoSettings: Codable, Equatable {
     var ambientGradientSpeed: AmbientGradientSpeed = .normal
     var listenVideoAudioEnergyEnabled = false
     var listenVideoAudioDebugEnabled = false
+    var smartMixEnabled = false
     var defaultQuality: PreferredVideoQuality = .ultraHD4K
     var cellularDefaultQuality: PreferredVideoQuality = .ultraHD4K
     var liveDefaultQuality: PreferredLiveQuality = .original
@@ -204,6 +205,7 @@ struct AudioVideoSettings: Codable, Equatable {
         case ambientGradientSpeed
         case listenVideoAudioEnergyEnabled
         case listenVideoAudioDebugEnabled
+        case smartMixEnabled
         case defaultQuality
         case cellularDefaultQuality
         case liveDefaultQuality
@@ -279,6 +281,7 @@ struct AudioVideoSettings: Codable, Equatable {
             Bool.self,
             forKey: .listenVideoAudioDebugEnabled
         ) ?? false
+        smartMixEnabled = try container.decodeIfPresent(Bool.self, forKey: .smartMixEnabled) ?? false
         defaultQuality = try container.decodeIfPresent(
             PreferredVideoQuality.self,
             forKey: .defaultQuality
